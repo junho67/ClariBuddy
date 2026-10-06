@@ -21,6 +21,7 @@ import {
   FINGERS,
   POSE_STATES,
   requiredStates,
+  unmeasuredFingers,
 } from '../src/vision/fingerModel.ts';
 import { FINGERINGS } from '../src/data/fingerings.ts';
 
@@ -171,6 +172,27 @@ for (const fing of FINGERINGS) {
   }
 }
 
+// ---- side keys: the finger works a key, and can look like it is down ----
+// The real hand for E♭4 / B♭5 has the right index bent onto the side key, and
+// for throat B♭ the thumb rolled onto the register key. Model the worst case,
+// where both read as "closed", and check correct playing is still accepted.
+let sideTotal = 0, sideMatched = 0;
+for (const fing of FINGERINGS) {
+  const bent = unmeasuredFingers(fing.keys);
+  if (!Object.keys(bent).length) continue;
+  const need = requiredStates(fing.keys);
+  const pose = { ...need };
+  for (const f of Object.keys(bent)) pose[f] = 'closed';
+  const tracker = new FingerTracker(cal);
+  const bias = takeBias();
+  for (let i = 0; i < FRAMES; i++) {
+    const r = tracker.read(frame(pose, bias), fing.keys);
+    if (i < SETTLE) continue;
+    sideTotal++;
+    if (r.overall === 'match') sideMatched++;
+  }
+}
+
 const pct = (a, b) => ((100 * a) / b).toFixed(1) + '%';
 console.log();
 console.log(`correct fingering accepted:  ${pct(rightMatched, rightTotal)} of ${rightTotal} frames`);
@@ -181,6 +203,10 @@ console.log(
   `correct notes accepted within 0.3s / 1s: ${within(0.3)}/${acceptDelays.length} / ${within(1)}/${acceptDelays.length}`
 );
 console.log('false rejects by finger:', JSON.stringify(falseRejectsBy));
+
+console.log(`side-key notes accepted:      ${pct(sideMatched, sideTotal)} of ${sideTotal} frames`);
+assert.ok(sideTotal > 0, 'the side-key case should be exercised');
+assert.ok(sideMatched / sideTotal >= 0.85, 'a finger bent onto a side key must not fail a correct note');
 
 assert.equal(within(1), acceptDelays.length, 'every correct fingering should be accepted within a second');
 assert.ok(rightMatched / rightTotal >= 0.85, 'correct fingerings should rarely flicker to wrong');

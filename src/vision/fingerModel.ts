@@ -362,6 +362,22 @@ export function requiredStates(keys: KeyId[]): Record<Finger, FingerState> {
 }
 
 /**
+ * Fingers busy on a key none of the calibration poses shows: the right index
+ * pressing the side E♭/B♭ key (written E♭4, B♭5) and the left thumb rolled up
+ * onto the register key with its hole open (throat B♭). The hole they would
+ * normally cover is open, but the finger is bent onto a key and can look
+ * exactly like it is down, so grading it as "open" fails correct playing. The
+ * camera can't measure these, so for those notes they are left ungraded.
+ */
+export function unmeasuredFingers(keys: KeyId[]): Partial<Record<Finger, true>> {
+  const has = (k: KeyId) => keys.includes(k);
+  const out: Partial<Record<Finger, true>> = {};
+  if (has('RS4') && !has('R1')) out.R1 = true;
+  if (has('REG') && !has('T')) out.T = true;
+  return out;
+}
+
+/**
  * Low-E and low-F can be fingered with either little finger, and the method
  * book shows both (as does the reference chart). Whichever one the player
  * uses, the note is right.
@@ -425,6 +441,7 @@ export class FingerTracker {
 
   read(frame: FramePair, keys: KeyId[]): FingerReading {
     const need = requiredStates(keys);
+    const unmeasured = unmeasuredFingers(keys);
     const states = {} as Record<Finger, FingerState | null>;
     const confidence = {} as Record<Finger, number>;
     const verdicts = {} as Record<Finger, FingerVerdict>;
@@ -460,7 +477,7 @@ export class FingerTracker {
       states[finger] = next;
       confidence[finger] = probs[next] ?? 0;
 
-      if (!model.reliable) {
+      if (!model.reliable || unmeasured[finger]) {
         verdicts[finger] = 'ungraded';
         continue;
       }
