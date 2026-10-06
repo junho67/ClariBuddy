@@ -42,7 +42,17 @@ export function FingerCam({
   const [status, setStatus] = useState<CamStatus>('loading');
   const [error, setError] = useState<string | null>(null);
 
-  const tracker = useMemo(() => (calibration ? new FingerTracker(calibration) : null), [calibration]);
+  // One tracker for the camera's life: a calibration that changes while
+  // playing (learning from play) is swapped in, keeping the smoothing.
+  const hasCalibration = calibration !== null;
+  const tracker = useMemo(
+    () => (calibration ? new FingerTracker(calibration) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [hasCalibration]
+  );
+  useEffect(() => {
+    if (tracker && calibration) tracker.update(calibration);
+  }, [tracker, calibration]);
   // A new note is a fresh start: don't carry the last note's smoothing over.
   const keySig = targetKeys?.join(',') ?? '';
   useEffect(() => tracker?.reset(), [tracker, keySig]);

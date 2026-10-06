@@ -63,6 +63,8 @@ export function Clarinet3D({
   const [ready, setReady] = useState(false);
   /** The learner has turned the model at least once, so the hint can go. */
   const [dragged, setDragged] = useState(false);
+  /** Width of the view, so the hint can shrink to fit a narrow one. */
+  const [viewW, setViewW] = useState(0);
   // The page carries an inlined three.js build, so fade it in rather than
   // letting a blank rectangle pop.
   const fade = useRef(new Animated.Value(0)).current;
@@ -144,10 +146,17 @@ export function Clarinet3D({
   return (
     <Animated.View
       style={[styles.wrap, style, { opacity: fade }]}
+      onLayout={(e) => setViewW(e.nativeEvent.layout.width)}
       pointerEvents={interactive ? 'auto' : 'none'}
     >
       <HtmlView ref={webRef} html={CLARINET_PAGE_HTML} onMessage={handleMessage} onError={onError} />
-      {interactive && ready && <DragHint dismissed={dragged} bottom={insetBottom + space(6)} />}
+      {interactive && ready && viewW > 0 && (
+        <DragHint
+          dismissed={dragged}
+          bottom={insetBottom + space(6)}
+          size={viewW < 240 ? 'icon' : viewW < 330 ? 'compact' : 'full'}
+        />
+      )}
     </Animated.View>
   );
 }
@@ -157,7 +166,16 @@ export function Clarinet3D({
  * with a hand swaying side to side. It eases in once the scene is up and
  * melts away slowly on the first drag, so it never has to be closed.
  */
-function DragHint({ dismissed, bottom }: { dismissed: boolean; bottom: number }) {
+function DragHint({
+  dismissed,
+  bottom,
+  size,
+}: {
+  dismissed: boolean;
+  bottom: number;
+  /** 'full' with a second line, 'compact' one line, 'icon' just the badge for a narrow view. */
+  size: 'full' | 'compact' | 'icon';
+}) {
   const show = useRef(new Animated.Value(0)).current;
   const sway = useRef(new Animated.Value(0)).current;
   const [gone, setGone] = useState(false);
@@ -198,6 +216,8 @@ function DragHint({ dismissed, bottom }: { dismissed: boolean; bottom: number })
       pointerEvents="none"
       style={[
         styles.hint,
+        size === 'compact' && styles.hintCompact,
+        size === 'icon' && styles.hintIcon,
         {
           bottom,
           opacity: show.interpolate({ inputRange: [0, 1, 2], outputRange: [0, 1, 0] }),
@@ -222,10 +242,12 @@ function DragHint({ dismissed, bottom }: { dismissed: boolean; bottom: number })
         </Animated.View>
         <Text style={styles.hintArrow}>›</Text>
       </View>
-      <View style={{ gap: 2 }}>
-        <Text style={styles.hintText}>DRAG TO ROTATE</Text>
-        <Text style={styles.hintSub}>See it from every side</Text>
-      </View>
+      {size !== 'icon' && (
+        <View style={{ gap: 2 }}>
+          <Text style={styles.hintText}>DRAG TO ROTATE</Text>
+          {size === 'full' && <Text style={styles.hintSub}>See it from every side</Text>}
+        </View>
+      )}
     </Animated.View>
   );
 }
@@ -252,6 +274,8 @@ const styles = StyleSheet.create({
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 6 },
   },
+  hintCompact: { height: 52, paddingRight: space(4), gap: space(2) },
+  hintIcon: { height: 52, paddingRight: space(2) },
   hintBadge: {
     flexDirection: 'row',
     alignItems: 'center',

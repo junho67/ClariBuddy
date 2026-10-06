@@ -22,8 +22,16 @@ import { Tour, type TourStep } from '../components/Tour';
 import { unlockDiff } from '../data/unlocks';
 import { Clarinet3D } from '../components/Clarinet3D';
 import { FingerCam } from '../components/FingerCam';
-import { loadCalibration } from '../vision/calibrationStore';
-import { describeWrong, type Calibration, type FingerReading } from '../vision/fingerModel';
+import { loadCalibration, saveCalibration } from '../vision/calibrationStore';
+import {
+  describeWrong,
+  emptyCalibration,
+  gradedCount,
+  learnFromPlay,
+  type Calibration,
+  type FingerReading,
+  type FramePair,
+} from '../vision/fingerModel';
 import { StaffNotation } from '../components/StaffNotation';
 import { FingeringChart } from '../components/FingeringChart';
 import { TunerGauge } from '../components/TunerGauge';
@@ -46,6 +54,21 @@ const SIGNAL_TIMEOUT_MS = 700;
  * means the hands left the frame.
  */
 const FINGER_FRESH_MS = 500;
+
+/**
+ * Learning from play (see learnFromPlay): when the mic hears the right note,
+ * the camera frames from just before are labelled with that note's fingering.
+ * Only the last moment counts, so fingers still moving into place don't.
+ */
+const LEARN_WINDOW_MS = 300;
+/** At most this often, so a long held note doesn't refit every pitch reading. */
+const LEARN_EVERY_MS = 250;
+/** Camera frames kept for that. */
+const FRAME_BUFFER_MS = 1500;
+/** Learned changes are written to storage this often, and when leaving. */
+const SAVE_EVERY_MS = 5000;
+/** Fingers the camera can grade at best: the thumb is hidden behind the instrument. */
+const GRADABLE_FINGERS = 8;
 
 const PRACTICE_TOUR: TourStep[] = [
   { title: 'Read the note 🎵', body: 'Yellow = now.', mood: 'point' },
@@ -174,13 +197,59 @@ export function PracticeScreen({ route, navigation }: Props) {
   const currentFingering = FINGERING_BY_NOTE[currentNote];
   const targetHz = writtenMidiToSoundingFrequencyHz(currentFingering.writtenMidi);
 
-  // Coming back from calibration should pick up the new one.
+  // What the camera has learned while playing, kept in step for the pitch
+  // callback and written back to storage now and then.
+  const calRef = useRef<Calibration | null>(null);
+  calRef.current = calibration;
+  const calDirtyRef = useRef(false);
+  const framesRef = useRef<{ at: number; frame: FramePair }[]>([]);
+  const learnedAtRef = useRef(0);
+
+  const saveLearned = useCallback(() => {
+    if (!calDirtyRef.current || !calRef.current) return;
+    calDirtyRef.current = false;
+    void saveCalibration(calRef.current);
+  }, []);
+
+  // Coming back from calibration should pick up the new one. Without a saved
+  // one, keep whatever has been learned this session.
   useFocusEffect(
     useCallback(() => {
-      void loadCalibration().then(setCalibration);
-    }, [])
+      void loadCalibration().then((saved) => setCalibration((prev) => saved ?? prev));
+      return saveLearned;
+    }, [saveLearned])
   );
 
+  useEffect(() => {
+    const t = setInterval(saveLearned, SAVE_EVERY_MS);
+    return () => clearInterval(t);
+  }, [saveLearned]);
+
+  const onFrame = useCallback((frame: FramePair) => {
+    const now = Date.now();
+    const buf = framesRef.current;
+    buf.push({ at: now, frame });
+    while (buf.length && now - buf[0].at > FRAME_BUFFER_MS) buf.shift();
+  }, []);
+
+  /** The right note is sounding: learn the fingering from the last moment of frames. */
+  const learnFingering = (keys: typeof currentFingering.keys) => {
+    const cal = calRef.current;
+    const now = Date.now();
+    if (!cal || !camOnRef.current || now - learnedAtRef.current < LEARN_EVERY_MS) return;
+    const since = Math.max(learnedAtRef.current, now - LEARN_WINDOW_MS);
+    learnedAtRef.current = now;
+    const frames = framesRef.current.filter((f) => f.at > since).map((f) => f.frame);
+    if (frames.length < 3) return;
+    const next = learnFromPlay(cal, frames, keys);
+    if (next === cal) return;
+    calRef.current = next;
+    calDirtyRef.current = true;
+    setCalibration(next);
+  };
+
+  const camOnRef = useRef(camOn);
+  camOnRef.current = camOn;
   const fingerGrading = camOn && calibration !== null;
   const fingerGradingRef = useRef(fingerGrading);
   fingerGradingRef.current = fingerGrading;
@@ -192,9 +261,9 @@ export function PracticeScreen({ route, navigation }: Props) {
       readingRef.current = null;
       return;
     }
-    if (!calibration) {
-      navigation.navigate('FingerCalibration');
-    }
+    // No calibration needed to start: the camera learns the player's hands
+    // from the notes they play, grading each finger once it knows it.
+    if (!calibration) setCalibration(emptyCalibration());
     setCamOn(true);
   };
 
@@ -218,6 +287,9 @@ export function PracticeScreen({ route, navigation }: Props) {
     lastSignalRef.current = Date.now();
 
     if (Date.now() < lockUntilRef.current) return;
+
+    // The right note means the right fingering, near enough: teach the camera.
+    if (isPitchMatch(frequencyHz, targetHz)) learnFingering(keysRef.current);
 
     if (isPitchMatch(frequencyHz, targetHz) && !fingeringConfirmed()) {
       // Right note, but the camera doesn't see the fingering the score asks
@@ -310,11 +382,12 @@ export function PracticeScreen({ route, navigation }: Props) {
   const cents = heardHz !== null ? centsBetween(heardHz, targetHz) : null;
 
   /** What the finger camera wants the player to know, if it is on. */
+  const graded = calibration ? gradedCount(calibration) : 0;
+  /** A finger the camera sees wrong: shown like a wrong note. Learning progress isn't. */
+  const camWarn = camOn ? fingerHint : null;
   const camHint = !camOn
     ? null
-    : !calibration
-      ? 'Set up camera 📷'
-      : fingerHint;
+    : fingerHint ?? (graded < GRADABLE_FINGERS ? `📷 Learning your hands · ${graded}/${GRADABLE_FINGERS}` : null);
 
   /** The camera beside the instrument: same fingering, two views. */
   const camPanel = (
@@ -324,13 +397,14 @@ export function PracticeScreen({ route, navigation }: Props) {
         targetKeys={currentFingering.keys}
         calibration={calibration}
         onReading={onReading}
+        onFrame={onFrame}
       />
       <Pressable
         onPress={() => navigation.navigate('FingerCalibration')}
         hitSlop={8}
         style={styles.camChip}
       >
-        <Text style={styles.camChipText}>{calibration ? 'Recalibrate' : 'Set up'}</Text>
+        <Text style={styles.camChipText}>{graded > 0 ? 'Recalibrate' : 'Set up'}</Text>
       </Pressable>
     </View>
   );
@@ -382,7 +456,7 @@ export function PracticeScreen({ route, navigation }: Props) {
           <Text style={styles.lNote}>{currentFingering.label}</Text>
           <Text style={styles.lNotation}>{currentFingering.notation}</Text>
           <FingeringChart activeKeys={currentFingering.keys} />
-          <Text style={[styles.lHint, (isWrong || !!camHint) && styles.hintWrong]} numberOfLines={3}>
+          <Text style={[styles.lHint, (isWrong || !!camWarn) && styles.hintWrong]} numberOfLines={3}>
             {micError
               ? 'No mic 🎤'
               : camHint
@@ -499,9 +573,9 @@ export function PracticeScreen({ route, navigation }: Props) {
 
         {/* Hazel coaches from the corner. */}
         <View style={styles.coach}>
-          <Mascot size={58} mood={micError || isWrong || camHint ? 'oops' : heardHz !== null ? 'play' : 'idle'} key={`${index}-${isWrong}`} />
-          <View style={[styles.coachBubble, (isWrong || !!camHint || micError) && styles.coachBubbleWrong]}>
-            <Text style={[styles.hint, (isWrong || !!camHint) && styles.hintWrong]} numberOfLines={2}>
+          <Mascot size={58} mood={micError || isWrong || camWarn ? 'oops' : heardHz !== null ? 'play' : 'idle'} key={`${index}-${isWrong}`} />
+          <View style={[styles.coachBubble, (isWrong || !!camWarn || micError) && styles.coachBubbleWrong]}>
+            <Text style={[styles.hint, (isWrong || !!camWarn) && styles.hintWrong]} numberOfLines={2}>
               {micError
                 ? "Can't hear you 🎤"
                 : camHint

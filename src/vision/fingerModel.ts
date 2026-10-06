@@ -166,6 +166,21 @@ export interface FingerModel {
   separation: number;
   /** Whether the finger is trusted enough to be graded. */
   reliable: boolean;
+  /**
+   * Running totals behind `means` and `precision`, so frames from playing
+   * can be folded in later (see learnFromPlay). Missing on calibrations saved
+   * before learning existed; those start from a prior built off the model.
+   */
+  stats?: Partial<Record<FingerState, StateStats>>;
+  /** Frames learned from play, per state; decides when a finger may start grading. */
+  learned?: Partial<Record<FingerState, number>>;
+}
+
+/** Count, sum and sum of outer products of one state's feature vectors. */
+export interface StateStats {
+  n: number;
+  sum: number[];
+  scatter: number[][];
 }
 
 export interface Calibration {
@@ -228,35 +243,70 @@ function mahalanobis2(d: number[], precision: number[][]): number {
   return s;
 }
 
-function fit(rows: Row[]): Pick<FingerModel, 'means' | 'precision'> | null {
+const STATES: FingerState[] = ['open', 'closed', 'a'];
+/** Length of a feature vector (see fingerFeatures). */
+const DIMS = 11;
+
+function emptyStats(): StateStats {
+  return { n: 0, sum: new Array(DIMS).fill(0), scatter: Array.from({ length: DIMS }, () => new Array(DIMS).fill(0)) };
+}
+
+function addTo(s: StateStats, x: number[]) {
+  s.n++;
+  for (let i = 0; i < DIMS; i++) {
+    s.sum[i] += x[i];
+    for (let j = 0; j < DIMS; j++) s.scatter[i][j] += x[i] * x[j];
+  }
+}
+
+function scaleStats(s: StateStats, k: number) {
+  s.n *= k;
+  for (let i = 0; i < DIMS; i++) {
+    s.sum[i] *= k;
+    for (let j = 0; j < DIMS; j++) s.scatter[i][j] *= k;
+  }
+}
+
+function statsOfRows(rows: Row[]): Partial<Record<FingerState, StateStats>> {
+  const out: Partial<Record<FingerState, StateStats>> = {};
+  for (const r of rows) addTo((out[r.state] ??= emptyStats()), r.x);
+  return out;
+}
+
+/**
+ * Means per state and a pooled, shrunk covariance, from running totals. The
+ * within-state scatter of each state is its sum of outer products less n·μμᵀ.
+ */
+function fitStats(stats: Partial<Record<FingerState, StateStats>>): Pick<FingerModel, 'means' | 'precision'> | null {
   const means: Partial<Record<FingerState, number[]>> = {};
-  const groups: [FingerState, number[][]][] = [];
-  for (const state of ['open', 'closed', 'a'] as FingerState[]) {
-    const xs = rows.filter((r) => r.state === state).map((r) => r.x);
-    if (xs.length < MIN_FRAMES) continue;
-    const mean = xs[0].map((_, i) => xs.reduce((s, x) => s + x[i], 0) / xs.length);
-    means[state] = mean;
-    groups.push([state, xs]);
+  const used: FingerState[] = [];
+  for (const state of STATES) {
+    const st = stats[state];
+    if (!st || st.n < MIN_FRAMES) continue;
+    means[state] = st.sum.map((v) => v / st.n);
+    used.push(state);
   }
   if (!means.open || !means.closed) return null;
 
-  const dims = means.open.length;
-  const cov = Array.from({ length: dims }, () => new Array(dims).fill(0));
+  const cov = Array.from({ length: DIMS }, () => new Array(DIMS).fill(0));
   let n = 0;
-  for (const [state, xs] of groups) {
+  for (const state of used) {
+    const st = stats[state]!;
     const mu = means[state]!;
-    for (const x of xs) {
-      for (let i = 0; i < dims; i++)
-        for (let j = 0; j < dims; j++) cov[i][j] += (x[i] - mu[i]) * (x[j] - mu[j]);
-      n++;
-    }
+    for (let i = 0; i < DIMS; i++)
+      for (let j = 0; j < DIMS; j++) cov[i][j] += st.scatter[i][j] - st.n * mu[i] * mu[j];
+    n += st.n;
   }
-  const dof = Math.max(1, n - groups.length);
-  for (let i = 0; i < dims; i++) {
-    for (let j = 0; j < dims; j++) cov[i][j] = (cov[i][j] / dof) * (i === j ? 1 : 1 - SHRINK);
+  const dof = Math.max(1, n - used.length);
+  for (let i = 0; i < DIMS; i++) {
+    for (let j = 0; j < DIMS; j++) cov[i][j] = (cov[i][j] / dof) * (i === j ? 1 : 1 - SHRINK);
     cov[i][i] += (STD_FLOOR[i] ?? 0.01) ** 2;
   }
   return { means, precision: invert(cov) };
+}
+
+function fit(rows: Row[]): Pick<FingerModel, 'means' | 'precision'> | null {
+  return fitStats(statsOfRows(rows));
 }
 
 function classify(x: number[], model: Pick<FingerModel, 'means' | 'precision'>) {
@@ -336,9 +386,121 @@ export function buildCalibration(samples: Sample[]): Calibration {
         ? separation >= MIN_SEPARATION_ONE_TAKE
         : heldOutAccuracy >= MIN_HELD_OUT && separation >= MIN_SEPARATION;
 
-    fingers[finger] = { ...model, heldOutAccuracy, separation, reliable };
+    fingers[finger] = { ...model, heldOutAccuracy, separation, reliable, stats: statsOfRows(rows) };
   }
   return { version: 2, createdAt: new Date().toISOString(), fingers };
+}
+
+// ---------------------------------------------------------------------------
+// Learning from play
+// ---------------------------------------------------------------------------
+//
+// When the mic hears the right note, the fingering was almost certainly the
+// one the score asks for, so the camera frames from that moment are labelled
+// examples for free. Folding them in keeps each finger's model fitted to the
+// player's own hands, camera and light as those drift, and lets the camera
+// start with no calibration at all: fingers begin ungraded and switch on one
+// by one as they are learned.
+
+/** Frames kept per state; older ones fade so the model follows drift. */
+const LEARN_CAP = 400;
+/** Frames from play needed in both states before an uncalibrated finger grades. */
+const LEARN_MIN_FRAMES = 40;
+/**
+ * Gap a finger learned from play needs before it grades. Lower than the
+ * one-take calibration bar: play data comes from many notes and hand
+ * placements, so its spread already includes take-to-take variation, and
+ * grading averages about seven frames on top of that.
+ */
+const LEARN_MIN_SEPARATION = 2.5;
+/** How many frames a saved model (without totals) counts as, when learning starts from it. */
+const PRIOR_FRAMES = 40;
+
+/** Totals equivalent to a fitted model, for calibrations saved before learning. */
+function priorStats(m: FingerModel): Partial<Record<FingerState, StateStats>> {
+  if (!m.means.open || !m.precision.length) return {};
+  const cov = invert(m.precision);
+  const out: Partial<Record<FingerState, StateStats>> = {};
+  for (const state of STATES) {
+    const mu = m.means[state];
+    if (!mu) continue;
+    const n = PRIOR_FRAMES;
+    out[state] = {
+      n,
+      sum: mu.map((v) => v * n),
+      scatter: cov.map((row, i) => row.map((c, j) => c * (n - 1) + n * mu[i] * mu[j])),
+    };
+  }
+  return out;
+}
+
+function cloneStats(stats: Partial<Record<FingerState, StateStats>>): Partial<Record<FingerState, StateStats>> {
+  const out: Partial<Record<FingerState, StateStats>> = {};
+  for (const [k, s] of Object.entries(stats) as [FingerState, StateStats][]) {
+    out[k] = { n: s.n, sum: [...s.sum], scatter: s.scatter.map((r) => [...r]) };
+  }
+  return out;
+}
+
+/** A camera that knows nothing yet: every finger ungraded until learned. */
+export function emptyCalibration(): Calibration {
+  const fingers = {} as Record<Finger, FingerModel>;
+  for (const f of FINGERS) {
+    fingers[f] = { means: {}, precision: [], heldOutAccuracy: null, separation: 0, reliable: false, stats: {} };
+  }
+  return { version: 2, createdAt: new Date().toISOString(), fingers };
+}
+
+/** Fingers currently graded, for "learning 5/9". */
+export function gradedCount(cal: Calibration): number {
+  return FINGERS.filter((f) => cal.fingers[f].reliable).length;
+}
+
+/**
+ * Folds frames taken while the right note was sounding into the calibration.
+ * Fingers the note doesn't pin down (a side key, either little finger for low
+ * E/F) learn nothing from it. Returns the same object when nothing changed.
+ */
+export function learnFromPlay(cal: Calibration, frames: FramePair[], keys: KeyId[]): Calibration {
+  if (!frames.length) return cal;
+  const need = requiredStates(keys);
+  const skip = unmeasuredFingers(keys);
+  const eitherPinky = pinkyAlternatives(keys);
+  let fingers: Record<Finger, FingerModel> | null = null;
+
+  for (const f of FINGERS) {
+    if (skip[f] || (eitherPinky && (f === 'Lp' || f === 'Rp'))) continue;
+    const xs = frames.flatMap((fr) => {
+      const hand = fr[fingerHand(f)];
+      return hand ? [fingerFeatures(hand, f)] : [];
+    });
+    if (!xs.length) continue;
+
+    const m = cal.fingers[f];
+    const state = need[f];
+    const stats = cloneStats(m.stats ?? priorStats(m));
+    const st = (stats[state] ??= emptyStats());
+    if (st.n + xs.length > LEARN_CAP) scaleStats(st, Math.max(0, LEARN_CAP - xs.length) / st.n);
+    xs.forEach((x) => addTo(st, x));
+    const learned = { ...m.learned, [state]: (m.learned?.[state] ?? 0) + xs.length };
+
+    const fitted = fitStats(stats);
+    let next: FingerModel;
+    if (!fitted) {
+      next = { ...m, stats, learned };
+    } else {
+      const gap = fitted.means.open!.map((v, i) => v - fitted.means.closed![i]);
+      const separation = Math.sqrt(mahalanobis2(gap, fitted.precision));
+      const enough = (learned.open ?? 0) >= LEARN_MIN_FRAMES && (learned.closed ?? 0) >= LEARN_MIN_FRAMES;
+      // Already trusted: stays so while the states stay apart. New: needs
+      // enough play in both states and a clear gap.
+      const reliable =
+        separation >= MIN_SEPARATION && (m.reliable || (enough && separation >= LEARN_MIN_SEPARATION));
+      next = { ...fitted, heldOutAccuracy: m.heldOutAccuracy, separation, reliable, stats, learned };
+    }
+    (fingers ??= { ...cal.fingers })[f] = next;
+  }
+  return fingers ? { ...cal, fingers } : cal;
 }
 
 // ---------------------------------------------------------------------------
@@ -437,6 +599,11 @@ export class FingerTracker {
   reset() {
     this.features = {};
     this.current = {};
+  }
+
+  /** Swaps in an updated calibration (learning from play) without dropping the smoothing. */
+  update(calibration: Calibration) {
+    this.calibration = calibration;
   }
 
   read(frame: FramePair, keys: KeyId[]): FingerReading {

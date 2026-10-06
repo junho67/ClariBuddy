@@ -22,6 +22,9 @@ import {
   POSE_STATES,
   requiredStates,
   unmeasuredFingers,
+  emptyCalibration,
+  learnFromPlay,
+  gradedCount,
 } from '../src/vision/fingerModel.ts';
 import { FINGERINGS } from '../src/data/fingerings.ts';
 
@@ -212,4 +215,66 @@ assert.equal(within(1), acceptDelays.length, 'every correct fingering should be 
 assert.ok(rightMatched / rightTotal >= 0.85, 'correct fingerings should rarely flicker to wrong');
 assert.ok(wrongCaught / wrongTotal >= 0.95, 'single wrong fingers should be caught');
 assert.ok(wrongNamed / wrongTotal >= 0.95, 'and attributed to the right finger');
+// ---- learning from play ----
+/** Correct-note acceptance and single-mistake catch rate for a calibration. */
+function evaluate(c, bias) {
+  let ok = 0, okN = 0, caught = 0, caughtN = 0;
+  for (const fing of FINGERINGS) {
+    const need = requiredStates(fing.keys);
+    const t = new FingerTracker(c);
+    for (let i = 0; i < FRAMES; i++) {
+      const r = t.read(frame(need, bias()), fing.keys);
+      if (i >= SETTLE) { okN++; if (r.overall === 'match') ok++; }
+    }
+    for (const f of FINGERS.filter((f) => f !== 'T' && c.fingers[f].reliable)) {
+      if ((f === 'Lp' || f === 'Rp') && fing.keys.some((k) => /^[LR]p[EF]$/.test(k))) continue;
+      if (unmeasuredFingers(fing.keys)[f]) continue;
+      const flipped = { ...need, [f]: need[f] === 'closed' ? 'open' : 'closed' };
+      const t2 = new FingerTracker(c);
+      for (let i = 0; i < FRAMES; i++) {
+        const r = t2.read(frame(flipped, bias()), fing.keys);
+        if (i >= SETTLE) { caughtN++; if (r.overall === 'mismatch') caught++; }
+      }
+    }
+  }
+  return { accept: ok / okN, catch: caughtN ? caught / caughtN : 0 };
+}
+
+/** Plays every note `times` times, learning from 8 frames of each, as practice would. */
+function play(c, times, bias) {
+  for (let k = 0; k < times; k++) {
+    for (const fing of FINGERINGS) {
+      const need = requiredStates(fing.keys);
+      const frames = Array.from({ length: 8 }, () => frame(need, bias()));
+      c = learnFromPlay(c, frames, fing.keys);
+    }
+  }
+  return c;
+}
+
+// From nothing: no calibration, just playing.
+const sitting = takeBias();
+let learnt = emptyCalibration();
+assert.equal(gradedCount(learnt), 0);
+learnt = play(learnt, 3, () => sitting);
+const fromScratch = evaluate(learnt, () => sitting);
+console.log(`\nlearned from play only:      ${gradedCount(learnt)}/9 fingers graded, accepts ${pct(fromScratch.accept, 1)}, catches ${pct(fromScratch.catch, 1)}`);
+assert.equal(learnt.fingers.T.reliable, false, 'the hidden thumb must not start grading from play');
+assert.equal(gradedCount(learnt), 8, 'every visible finger should be learned from play');
+assert.ok(fromScratch.accept >= 0.85 && fromScratch.catch >= 0.95, 'a camera learned from play should grade like a calibrated one');
+
+// Drift: the camera is moved after calibrating, so every finger reads more curled.
+const moved = () => {
+  const b = takeBias();
+  for (const h of ['L', 'R']) for (const d of [1, 2, 3, 4]) b[h][d] = b[h][d].map((v, i) => v + [6, 6, 3][i]);
+  return b;
+};
+const shifted = moved();
+const before = evaluate(cal, () => shifted);
+const adapted = play(cal, 3, () => shifted);
+const after = evaluate(adapted, () => shifted);
+console.log(`camera moved, before/after:  accepts ${pct(before.accept, 1)} → ${pct(after.accept, 1)}, catches ${pct(before.catch, 1)} → ${pct(after.catch, 1)}`);
+assert.ok(before.accept < 0.85, 'the drift case should actually hurt before learning');
+assert.ok(after.accept >= 0.85 && after.catch >= 0.95, 'learning from play should recover from a moved camera');
+
 console.log('\nall checks passed');
