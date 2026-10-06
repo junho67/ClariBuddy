@@ -33,6 +33,7 @@ import {
   type FramePair,
 } from '../vision/fingerModel';
 import { StaffNotation } from '../components/StaffNotation';
+import { ScoreFullscreen } from '../components/ScoreFullscreen';
 import { FingeringChart } from '../components/FingeringChart';
 import { TunerGauge } from '../components/TunerGauge';
 import { GlassPanel } from '../components/ui/GlassPanel';
@@ -152,6 +153,8 @@ export function PracticeScreen({ route, navigation }: Props) {
   // The 3D hand shows the grip, not the exact key — the chart and the lit
   // ring do that — so it stays off until the learner asks for it.
   const [showHands, setShowHands] = useState(true);
+  /** Score only: the staff full screen, for a phone turned sideways. */
+  const [scoreOnly, setScoreOnly] = useState(false);
   // Where the floating panels sit over the full-screen instrument, so the
   // camera can keep every key in the gap between them.
   const [screenH, setScreenH] = useState(0);
@@ -250,7 +253,8 @@ export function PracticeScreen({ route, navigation }: Props) {
 
   const camOnRef = useRef(camOn);
   camOnRef.current = camOn;
-  const fingerGrading = camOn && calibration !== null;
+  // The camera is hidden behind the score-only view, so it can't hold notes back there.
+  const fingerGrading = camOn && calibration !== null && !scoreOnly;
   const fingerGradingRef = useRef(fingerGrading);
   fingerGradingRef.current = fingerGrading;
 
@@ -409,6 +413,22 @@ export function PracticeScreen({ route, navigation }: Props) {
     </View>
   );
 
+  if (scoreOnly) {
+    return (
+      <ScoreFullscreen
+        title={lesson.title}
+        step={`${index + 1} / ${lesson.notes.length}`}
+        noteLabel={currentFingering.label}
+        notes={staffNotes}
+        beats={staffBeats}
+        currentIndex={staffIndex}
+        wrong={isWrong}
+        hint={micError ? 'No mic 🎤' : isWrong ? 'Almost! 👆' : `Play ${currentFingering.label}!`}
+        onClose={() => setScoreOnly(false)}
+      />
+    );
+  }
+
   // ---- landscape: the score gets the room, the fingering sits beside it ----
   if (landscape) {
     const railW = 64;
@@ -429,6 +449,9 @@ export function PracticeScreen({ route, navigation }: Props) {
           </Pressable>
           <Pressable onPress={toggleCam} hitSlop={10} style={styles.railBtn}>
             <Icon name="camera" size={18} color={camOn ? colors.brass : colors.paperDim} />
+          </Pressable>
+          <Pressable onPress={() => setScoreOnly(true)} hitSlop={10} style={styles.railBtn} accessibilityLabel="Score only">
+            <Icon name="clef" size={18} color={colors.paperDim} />
           </Pressable>
         </View>
 
@@ -522,6 +545,14 @@ export function PracticeScreen({ route, navigation }: Props) {
             style={[styles.topBtn, styles.topBtnGap, camOn && styles.topBtnOn]}
           >
             <Icon name="camera" size={18} color={camOn ? colors.brass : colors.paperDim} />
+          </Pressable>
+          <Pressable
+            onPress={() => setScoreOnly(true)}
+            hitSlop={12}
+            style={[styles.topBtn, styles.topBtnGap]}
+            accessibilityLabel="Score only"
+          >
+            <Icon name="clef" size={18} color={colors.paperDim} />
           </Pressable>
         </GlassPanel>
       </View>
