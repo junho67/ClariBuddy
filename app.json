@@ -1,25 +1,51 @@
 {
   "expo": {
-    "name": "Clarinet",
+    "name": "ClariBuddy",
     "slug": "Clarinet",
     "version": "1.0.0",
-    "orientation": "portrait",
+    "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.anonymous.Clarinet",
+      "infoPlist": {
+        "NSCameraUsageDescription": "ClariBuddy uses the camera to watch your fingers and check you are pressing the right keys, and to photograph sheet music you want to practise."
+      }
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#FFD23F",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "android.permission.CAMERA"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "plugins": [
+      [
+        "@siteed/audio-studio",
+        {
+          "iosConfig": {
+            "microphoneUsageDescription": "ClariBuddy listens to what you play so it can tell you whether you hit the right note."
+          }
+        }
+      ],
+      "expo-font",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "ClariBuddy opens your photos so you can bring in a picture of sheet music to practise.",
+          "cameraPermission": "ClariBuddy uses the camera to watch your fingers and check you are pressing the right keys, and to photograph sheet music you want to practise.",
+          "microphonePermission": "ClariBuddy listens to what you play so it can tell you whether you hit the right note."
+        }
+      ]
+    ]
   }
 }

@@ -1,20 +1,100 @@
+import { useEffect, useState } from 'react';
+import { View, ActivityIndicator, Platform, StyleSheet } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View } from 'react-native';
+import { useFonts } from 'expo-font';
+import {
+  Figtree_400Regular,
+  Figtree_500Medium,
+  Figtree_600SemiBold,
+  Figtree_700Bold,
+  Figtree_800ExtraBold,
+} from '@expo-google-fonts/figtree';
+import {
+  BricolageGrotesque_500Medium,
+  BricolageGrotesque_600SemiBold,
+  BricolageGrotesque_700Bold,
+  BricolageGrotesque_800ExtraBold,
+} from '@expo-google-fonts/bricolage-grotesque';
+import { colors } from './src/theme/theme';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { RootNavigator } from './src/navigation/RootNavigator';
+import { WEB_FRAME_WIDTH } from './src/hooks/useFrameSize';
+import { startPresence } from './src/online/presence';
+import { CheerToast } from './src/components/CheerToast';
+import { XpBurstLayer } from './src/components/fx/XpBurstLayer';
+import { loadLocalState } from './src/storage/localStore';
+import type { ExperienceLevel } from './src/navigation/types';
 
 export default function App() {
+  const [ready, setReady] = useState(false);
+  const [startRoute, setStartRoute] = useState<'Onboarding' | 'Home'>('Onboarding');
+  const [startLevel, setStartLevel] = useState<ExperienceLevel>('beginner');
+  // Keys become the family names the Text component asks for (theme FONT_FILES).
+  const [fontsLoaded, fontError] = useFonts({
+    Figtree_400Regular,
+    Figtree_500Medium,
+    Figtree_600SemiBold,
+    Figtree_700Bold,
+    Figtree_800ExtraBold,
+    BricolageGrotesque_500Medium,
+    BricolageGrotesque_600SemiBold,
+    BricolageGrotesque_700Bold,
+    BricolageGrotesque_800ExtraBold,
+  });
+
+  // The page behind the phone-width frame on web.
+  useEffect(() => {
+    if (Platform.OS === 'web' && typeof document !== 'undefined') document.body.style.backgroundColor = colors.bg;
+  }, []);
+
+  // Join the practice room (no-op offline; it just keeps retrying quietly).
+  useEffect(() => {
+    void startPresence();
+  }, []);
+
+  useEffect(() => {
+    void loadLocalState().then((state) => {
+      if (state.onboardingComplete && state.level) {
+        setStartRoute('Home');
+        setStartLevel(state.level);
+      }
+      setReady(true);
+    });
+  }, []);
+
+  // A font that fails to load falls back to the system face rather than
+  // holding the app on a spinner.
+  if (!ready || (!fontsLoaded && !fontError)) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.bg }}>
+        <ActivityIndicator size="large" color={colors.accent} />
+      </View>
+    );
+  }
+
   return (
-    <View style={styles.container}>
-      <Text>Open up App.tsx to start working on your app!</Text>
-      <StatusBar style="auto" />
-    </View>
+    <SafeAreaProvider>
+      {/* On a desktop browser, keep the app phone-shaped and centred. */}
+      <View style={Platform.OS === 'web' ? styles.webFrame : styles.fill}>
+        <RootNavigator initialRouteName={startRoute} initialLevel={startLevel} />
+        <CheerToast />
+        <XpBurstLayer />
+      </View>
+      <StatusBar style="light" />
+    </SafeAreaProvider>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  fill: { flex: 1 },
+  webFrame: {
     flex: 1,
-    backgroundColor: '#fff',
-    alignItems: 'center',
-    justifyContent: 'center',
+    width: '100%',
+    maxWidth: WEB_FRAME_WIDTH,
+    alignSelf: 'center',
+    backgroundColor: colors.bg,
+    borderLeftWidth: StyleSheet.hairlineWidth,
+    borderRightWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.line,
   },
 });

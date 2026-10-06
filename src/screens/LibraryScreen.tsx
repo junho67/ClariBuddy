@@ -1,0 +1,381 @@
+import React, { useCallback, useMemo, useState } from 'react';
+import { View, StyleSheet, Pressable, ScrollView } from 'react-native';
+import { Text, TextInput } from '../components/ui/Text';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { RootStackParamList } from '../navigation/types';
+import { SONGS, ALL_TAGS, notesUsed, type Song } from '../data/library';
+import { learnedNotes } from '../data/unlocks';
+import { FINGERING_BY_NOTE } from '../data/fingerings';
+import { useLocalState } from '../storage/useLocalState';
+import type { SongProgress } from '../storage/localStore';
+import { Icon } from '../components/ui/Icon';
+import { SongCover } from '../components/ui/SongCover';
+import { ChunkyCard } from '../components/ui/game';
+import { MascotSays } from '../components/Mascot';
+import { PIECES, STAGES, stepKey, medalFor, MEDAL_EMOJI } from '../data/repertoire';
+import { colors, radius, space, type, DISPLAY } from '../theme/theme';
+
+type Nav = NativeStackNavigationProp<RootStackParamList>;
+
+
+/** Stars for a song, game-level style: fewer mistakes, more stars. */
+export function starsFor(p: SongProgress | undefined): number {
+  if (!p) return 0;
+  if (p.bestMistakeCount === 0) return 3;
+  if (p.bestMistakeCount <= 2) return 2;
+  return 1;
+}
+
+export function Stars({ n, size = 14 }: { n: number; size?: number }) {
+  return (
+    <View style={{ flexDirection: 'row', gap: 2 }}>
+      {[1, 2, 3].map((i) => (
+        <Text key={i} style={{ fontSize: size, opacity: i <= n ? 1 : 0.22 }}>
+          ⭐
+        </Text>
+      ))}
+    </View>
+  );
+}
+
+/**
+ * Songs, the reward for learning notes.
+ *
+ * Songs you can already play sit on a shelf at the top. Every song can be
+ * replayed for up to three stars, and the ones still locked show how close you
+ * are: which notes you already know, and which you still need.
+ */
+export function LibraryScreen() {
+  const insets = useSafeAreaInsets();
+  const navigation = useNavigation<Nav>();
+  const { state, reload } = useLocalState();
+  const [query, setQuery] = useState('');
+  const [tag, setTag] = useState<string | null>(null);
+  const [searching, setSearching] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      void reload();
+    }, [reload])
+  );
+
+  const learned = useMemo(() => learnedNotes(state.attempts), [state.attempts]);
+  const missingFor = useCallback((song: Song) => notesUsed(song).filter((n) => !learned.has(n)), [learned]);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return SONGS.filter((s) => {
+      if (tag && !s.tags.includes(tag)) return false;
+      if (!q) return true;
+      return `${s.title} ${s.origin} ${s.tags.join(' ')}`.toLowerCase().includes(q);
+    });
+  }, [query, tag]);
+
+  const ready = useMemo(() => filtered.filter((s) => missingFor(s).length === 0), [filtered, missingFor]);
+  // Closest-to-unlocked first, so the next reward is always at the top.
+  const locked = useMemo(
+    () => filtered.filter((s) => missingFor(s).length > 0).sort((a, b) => missingFor(a).length - missingFor(b).length),
+    [filtered, missingFor]
+  );
+  const totalStars = SONGS.reduce((n, s) => n + starsFor(state.progress[s.id]), 0);
+
+  const open = (song: Song) => navigation.navigate('SongDetail', { songId: song.id });
+
+  const hazel = ready.length === 0 ? 'Learn 3 notes → 🎵' : 'Go for ⭐⭐⭐!';
+
+  return (
+    <View style={styles.container}>
+      <ScrollView
+        contentContainerStyle={[styles.content, { paddingTop: insets.top + space(3), paddingBottom: space(10) }]}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
+        <View style={styles.headRow}>
+          <Text style={styles.title}>Songs</Text>
+          <View style={styles.headRight}>
+            <View style={styles.starPill}>
+              <Text style={styles.starPillIcon}>⭐</Text>
+              <Text style={styles.starPillText}>
+                {totalStars}/{SONGS.length * 3}
+              </Text>
+            </View>
+            <Pressable onPress={() => setSearching((v) => !v)} hitSlop={8} style={styles.searchBtn}>
+              <Icon name="search" size={18} color={colors.textHi} weight={2} />
+            </Pressable>
+          </View>
+        </View>
+
+        {searching && (
+          <View style={styles.search}>
+            <Icon name="search" size={16} color={colors.textLow} />
+            <TextInput
+              autoFocus
+              value={query}
+              onChangeText={setQuery}
+              placeholder="Search songs"
+              placeholderTextColor={colors.textLow}
+              style={styles.searchInput}
+            />
+          </View>
+        )}
+
+        <MascotSays size={78} mood={ready.length ? 'play' : 'point'} message={hazel} />
+
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tags} style={styles.bleed}>
+          {[null, ...ALL_TAGS].map((t) => {
+            const on = tag === t;
+            return (
+              <Pressable key={t ?? 'all'} onPress={() => setTag(t)} style={[styles.tagPill, on && styles.tagPillOn]}>
+                <Text style={[styles.tagText, on && styles.tagTextOn]}>{t ?? 'All'}</Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+
+        {ready.length > 0 && (
+          <View>
+            <Text style={styles.section}>Ready to play</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shelf} style={styles.bleed}>
+              {ready.map((song) => (
+                <Pressable key={song.id} onPress={() => open(song)}>
+                  {({ pressed }) => (
+                    <View style={[styles.shelfCard, pressed && styles.shelfPressed]}>
+                      <SongCover seed={song.id} size={128} radius={radius.lg} />
+                      <Text style={styles.shelfTitle} numberOfLines={1}>
+                        {song.title}
+                      </Text>
+                      <Stars n={starsFor(state.progress[song.id])} />
+                    </View>
+                  )}
+                </Pressable>
+              ))}
+            </ScrollView>
+          </View>
+        )}
+
+        {/* The learner's own music, imported from MusicXML or MIDI. */}
+        {!query && !tag && (
+          <View>
+            <Text style={styles.section}>🎼 My scores</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shelf} style={styles.bleed}>
+              <Pressable onPress={() => navigation.navigate('ImportScore')} accessibilityLabel="Add a score">
+                {({ pressed }) => (
+                  <View style={[styles.shelfCard, styles.addCard, pressed && styles.shelfPressed]}>
+                    <View style={styles.addPlus}>
+                      <Text style={styles.addPlusText}>+</Text>
+                    </View>
+                    <Text style={styles.shelfTitle}>Add a score</Text>
+                    <Text style={styles.addMeta}>MusicXML · MIDI</Text>
+                  </View>
+                )}
+              </Pressable>
+              {state.scores.map((s) => (
+                <Pressable key={s.id} onPress={() => navigation.navigate('MyScore', { scoreId: s.id })}>
+                  {({ pressed }) => (
+                    <View style={[styles.shelfCard, pressed && styles.shelfPressed]}>
+                      <SongCover seed={s.id} size={128} radius={radius.lg} />
+                      <Text style={styles.shelfTitle} numberOfLines={1}>
+                        {s.title}
+                      </Text>
+                      <Stars n={starsFor(state.progress[s.id])} />
+                    </View>
+                  )}
+                </Pressable>
+              ))}
+            </ScrollView>
+          </View>
+        )}
+
+        {/* Harder, real repertoire: each opens its own learning path. */}
+        {!query && !tag && (
+          <View>
+            <Text style={styles.section}>🎭 Concert pieces</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shelf} style={styles.bleed}>
+              {PIECES.map((p) => {
+                const medal = medalFor(state.attempts[stepKey(p.id, 'perform')]?.bestMistakes);
+                const stage = STAGES.find((st) => st.id === p.stage)!;
+                return (
+                  <Pressable key={p.id} onPress={() => navigation.navigate('Piece', { pieceId: p.id })}>
+                    {({ pressed }) => (
+                      <View style={[styles.shelfCard, { borderColor: stage.color }, pressed && styles.shelfPressed]}>
+                        <SongCover seed={p.id} size={128} radius={radius.lg} />
+                        <Text style={styles.shelfTitle} numberOfLines={1}>
+                          {p.title}
+                        </Text>
+                        <Text style={[styles.pieceLevel, { color: stage.color }]}>
+                          {medal ? MEDAL_EMOJI[medal] + ' ' : ''}
+                          {'★'.repeat(p.level)}
+                        </Text>
+                      </View>
+                    )}
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
+        )}
+
+        {locked.length > 0 && (
+          <View style={{ gap: space(3) }}>
+            <Text style={styles.section}>Coming up</Text>
+            {locked.map((song) => {
+              const used = notesUsed(song);
+              const missing = missingFor(song);
+              return (
+                <ChunkyCard key={song.id} onPress={() => open(song)} style={styles.row}>
+                  <View>
+                    <SongCover seed={song.id} size={60} radius={radius.md} style={styles.lockedCover} />
+                    <View style={styles.lockBadge}>
+                      <Icon name="lock" size={12} color={colors.textHi} weight={2.2} />
+                    </View>
+                  </View>
+                  <View style={{ flex: 1, gap: space(1.5) }}>
+                    <Text style={styles.rowTitle} numberOfLines={1}>
+                      {song.title}
+                    </Text>
+                    <View style={styles.noteBar}>
+                      {used.map((n) => (
+                        <View key={n} style={[styles.noteSeg, !missing.includes(n) && styles.noteSegOn]} />
+                      ))}
+                    </View>
+                    <Text style={styles.rowMeta} numberOfLines={1}>
+                      Learn {missing.map((n) => FINGERING_BY_NOTE[n]?.label ?? n).join(', ')}
+                    </Text>
+                  </View>
+                </ChunkyCard>
+              );
+            })}
+          </View>
+        )}
+
+        {ready.length > 0 && (
+          <View style={{ gap: space(3) }}>
+            <Text style={styles.section}>All songs</Text>
+            {ready.map((song) => (
+              <ChunkyCard key={song.id} onPress={() => open(song)} style={styles.row}>
+                <SongCover seed={song.id} size={60} radius={radius.md} />
+                <View style={{ flex: 1, gap: space(1) }}>
+                  <Text style={styles.rowTitle} numberOfLines={1}>
+                    {song.title}
+                  </Text>
+                  <Stars n={starsFor(state.progress[song.id])} size={12} />
+                </View>
+                <View style={styles.playBtn}>
+                  <Icon name="play" size={16} color={colors.onAccent} fill={colors.onAccent} weight={1.5} />
+                </View>
+              </ChunkyCard>
+            ))}
+          </View>
+        )}
+
+        {filtered.length === 0 && (
+          <MascotSays size={78} mood="wow" message="No match 🤔" />
+        )}
+      </ScrollView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.bg },
+  content: { paddingHorizontal: space(4), gap: space(5) },
+  bleed: { marginHorizontal: -space(4) },
+
+  headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  title: { ...type.title },
+  headRight: { flexDirection: 'row', alignItems: 'center', gap: space(2) },
+  starPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space(1),
+    paddingHorizontal: space(3),
+    height: 32,
+    borderRadius: radius.pill,
+    backgroundColor: colors.cardHi,
+  },
+  starPillIcon: { fontSize: 13 },
+  starPillText: { fontSize: 13, fontWeight: '800', color: colors.textHi },
+  searchBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: colors.cardHi,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  search: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space(2),
+    height: 44,
+    paddingHorizontal: space(3),
+    borderRadius: radius.lg,
+    borderWidth: 2,
+    borderColor: colors.cardHi,
+  },
+  searchInput: { flex: 1, color: colors.textHi, fontSize: 15, padding: 0 },
+
+  tags: { gap: space(2), paddingHorizontal: space(4) },
+  tagPill: { paddingHorizontal: space(3.5), height: 32, justifyContent: 'center', borderRadius: radius.pill, backgroundColor: colors.card },
+  tagPillOn: { backgroundColor: colors.textHi },
+  tagText: { fontSize: 13, fontWeight: '700', color: colors.textMid },
+  tagTextOn: { color: colors.onAccent },
+
+  section: { fontFamily: DISPLAY, fontSize: 21, fontWeight: '800', color: colors.textHi, marginBottom: space(1) },
+
+  shelf: { gap: space(3), paddingHorizontal: space(4), paddingTop: space(2) },
+  shelfCard: {
+    width: 152,
+    padding: space(3),
+    borderRadius: radius.xl,
+    borderWidth: 2,
+    borderBottomWidth: 5,
+    borderColor: colors.cardHi,
+    gap: space(2),
+  },
+  shelfPressed: { borderBottomWidth: 2, marginTop: 3 },
+  shelfTitle: { fontSize: 14, fontWeight: '800', color: colors.textHi },
+  pieceLevel: { fontSize: 12, fontWeight: '800' },
+  addCard: { borderStyle: 'dashed', justifyContent: 'center' },
+  addPlus: {
+    width: 128,
+    height: 128,
+    borderRadius: radius.lg,
+    backgroundColor: colors.accentSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  addPlusText: { fontSize: 48, fontWeight: '600', color: colors.accent, marginTop: -4 },
+  addMeta: { fontSize: 12, fontWeight: '700', color: colors.textLow },
+
+  row: { flexDirection: 'row', alignItems: 'center', gap: space(3), paddingVertical: space(3) },
+  lockedCover: { opacity: 0.45 },
+  lockBadge: {
+    position: 'absolute',
+    top: 18,
+    left: 18,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: 'rgba(0,0,0,0.75)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rowTitle: { fontSize: 16, fontWeight: '800', color: colors.textHi },
+  rowMeta: { fontSize: 12, fontWeight: '600', color: colors.textLow },
+  noteBar: { flexDirection: 'row', gap: 3 },
+  noteSeg: { flex: 1, height: 8, borderRadius: 4, backgroundColor: colors.cardTop },
+  noteSegOn: { backgroundColor: colors.success },
+  playBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.accent,
+    borderBottomWidth: 3,
+    borderBottomColor: colors.accentEdge,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});
