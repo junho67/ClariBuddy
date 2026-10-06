@@ -9,7 +9,9 @@ import { SONGS, ALL_TAGS, notesUsed, type Song } from '../data/library';
 import { learnedNotes } from '../data/unlocks';
 import { FINGERING_BY_NOTE } from '../data/fingerings';
 import { useLocalState } from '../storage/useLocalState';
-import type { SongProgress } from '../storage/localStore';
+import type { LocalState, SongProgress } from '../storage/localStore';
+import { Bookshelf3D, type ShelfBook } from '../components/Bookshelf3D';
+import { PrimaryButton } from '../components/ui/PrimaryButton';
 import { Icon } from '../components/ui/Icon';
 import { SongCover } from '../components/ui/SongCover';
 import { ChunkyCard } from '../components/ui/game';
@@ -122,6 +124,9 @@ export function LibraryScreen() {
         )}
 
         <MascotSays size={78} mood={ready.length ? 'play' : 'point'} message={hazel} />
+
+        {/* Every score in the app on one bookshelf: browse, pull one out, open it. */}
+        {!query && <LibraryShelf state={state} learned={learned} navigation={navigation} />}
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tags} style={styles.bleed}>
           {[null, ...ALL_TAGS].map((t) => {
@@ -278,7 +283,180 @@ export function LibraryScreen() {
   );
 }
 
+type ShelfFilter = 'all' | 'songs' | 'concert' | 'mine';
+const DIFFICULTY = ['', 'Easy', 'Medium', 'Hard'];
+
+/**
+ * The library: songs, concert pieces and the learner's own scores as books on
+ * a 3D shelf. Swipe along it, tap a book to take it out and see its cover and
+ * details below, then open it (or tap the book again).
+ */
+function LibraryShelf({ state, learned, navigation }: { state: LocalState; learned: Set<string>; navigation: Nav }) {
+  const [filter, setFilter] = useState<ShelfFilter>('all');
+  const [picked, setPicked] = useState<string | null>(null);
+
+  const books = useMemo<ShelfBook[]>(() => {
+    const out: ShelfBook[] = [];
+    if (filter === 'all' || filter === 'songs') {
+      SONGS.forEach((s) => out.push({ id: `song:${s.id}`, title: s.title, subtitle: s.origin, badge: DIFFICULTY[s.difficulty] }));
+    }
+    if (filter === 'all' || filter === 'concert') {
+      PIECES.forEach((p) => out.push({ id: `piece:${p.id}`, title: p.title, subtitle: p.composer, badge: `Concert · level ${p.level}` }));
+    }
+    if (filter === 'all' || filter === 'mine') {
+      state.scores.forEach((sc) => out.push({ id: `score:${sc.id}`, title: sc.title, subtitle: sc.composer ?? 'My score', badge: 'My score' }));
+    }
+    return out;
+  }, [filter, state.scores]);
+
+  const open = (bookId: string) => {
+    const [kind, id] = [bookId.slice(0, bookId.indexOf(':')), bookId.slice(bookId.indexOf(':') + 1)];
+    if (kind === 'song') navigation.navigate('SongDetail', { songId: id });
+    else if (kind === 'piece') navigation.navigate('Piece', { pieceId: id });
+    else navigation.navigate('MyScore', { scoreId: id });
+  };
+
+  const chooseFilter = (f: ShelfFilter) => {
+    setFilter(f);
+    setPicked(null);
+  };
+
+  const filters: [ShelfFilter, string][] = [
+    ['all', 'All'],
+    ['songs', 'Songs'],
+    ['concert', 'Concert'],
+    ...(state.scores.length ? ([['mine', 'Mine']] as [ShelfFilter, string][]) : []),
+  ];
+
+  return (
+    <View style={{ gap: space(3) }}>
+      <View style={styles.libHead}>
+        <Text style={styles.section}>📚 Library</Text>
+        <Text style={styles.libCount}>{books.length} scores</Text>
+      </View>
+      <View style={styles.libFilters}>
+        {filters.map(([f, label]) => (
+          <Pressable key={f} onPress={() => chooseFilter(f)} style={[styles.tagPill, filter === f && styles.tagPillOn]}>
+            <Text style={[styles.tagText, filter === f && styles.tagTextOn]}>{label}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <View style={styles.libShelf}>
+        <Bookshelf3D books={books} onSelect={setPicked} onOpen={open} style={StyleSheet.absoluteFill} />
+      </View>
+      {picked ? (
+        <BookDetail bookId={picked} state={state} learned={learned} onOpen={() => open(picked)} />
+      ) : (
+        <Text style={styles.libHint}>Tap a book to take it off the shelf · tap again to open</Text>
+      )}
+    </View>
+  );
+}
+
+/** What the book that's out is, and whether it can be played yet. */
+function BookDetail({
+  bookId,
+  state,
+  learned,
+  onOpen,
+}: {
+  bookId: string;
+  state: LocalState;
+  learned: Set<string>;
+  onOpen: () => void;
+}) {
+  const kind = bookId.slice(0, bookId.indexOf(':'));
+  const id = bookId.slice(bookId.indexOf(':') + 1);
+  let title = '';
+  let sub = '';
+  let meta: React.ReactNode = null;
+
+  if (kind === 'song') {
+    const song = SONGS.find((s) => s.id === id);
+    if (!song) return null;
+    const missing = notesUsed(song).filter((n) => !learned.has(n));
+    title = song.title;
+    sub = `${song.origin} · ${DIFFICULTY[song.difficulty]}`;
+    meta = (
+      <View style={styles.libMetaRow}>
+        <Stars n={starsFor(state.progress[song.id])} size={13} />
+        <Text style={[styles.libMeta, !missing.length && { color: colors.success }]}>
+          {missing.length ? `Learn ${missing.map((n) => FINGERING_BY_NOTE[n]?.label ?? n).join(', ')} first` : 'Ready to play'}
+        </Text>
+      </View>
+    );
+  } else if (kind === 'piece') {
+    const piece = PIECES.find((p) => p.id === id);
+    if (!piece) return null;
+    const stage = STAGES.find((st) => st.id === piece.stage)!;
+    const medal = medalFor(state.attempts[stepKey(piece.id, 'perform')]?.bestMistakes);
+    title = piece.title;
+    sub = `${piece.composer} · ${piece.year}`;
+    meta = (
+      <Text style={[styles.libMeta, { color: stage.color }]}>
+        {stage.emoji} {stage.title} · {'★'.repeat(piece.level)} · {piece.timeSig}
+        {medal ? `  ${MEDAL_EMOJI[medal]}` : ''}
+      </Text>
+    );
+  } else {
+    const score = state.scores.find((s) => s.id === id);
+    if (!score) return null;
+    title = score.title;
+    sub = score.composer ?? 'My score';
+    meta = (
+      <View style={styles.libMetaRow}>
+        <Stars n={starsFor(state.progress[score.id])} size={13} />
+        <Text style={styles.libMeta}>{score.events.filter((e) => e.pitch).length} notes · imported</Text>
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.libCard}>
+      <View style={{ flex: 1, gap: 4 }}>
+        <Text style={styles.libTitle} numberOfLines={2}>
+          {title}
+        </Text>
+        <Text style={styles.libSub} numberOfLines={1}>
+          {sub}
+        </Text>
+        {meta}
+      </View>
+      <PrimaryButton label="Open" onPress={onOpen} style={styles.libOpen} />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  libHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
+  libCount: { fontSize: 13, fontWeight: '700', color: colors.textLow },
+  libFilters: { flexDirection: 'row', gap: space(2) },
+  libShelf: {
+    height: 330,
+    marginHorizontal: -space(4),
+    // A dim bookcase back wall behind the transparent 3D view.
+    backgroundColor: '#0c0907',
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.line,
+  },
+  libHint: { fontSize: 13, fontWeight: '600', color: colors.textLow, textAlign: 'center' },
+  libCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space(3),
+    padding: space(4),
+    borderRadius: radius.xl,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.lineHi,
+  },
+  libTitle: { fontFamily: DISPLAY, fontSize: 20, fontWeight: '800', color: colors.textHi },
+  libSub: { fontSize: 13, fontWeight: '600', color: colors.textMid },
+  libMetaRow: { flexDirection: 'row', alignItems: 'center', gap: space(2), marginTop: 2 },
+  libMeta: { fontSize: 12, fontWeight: '700', color: colors.textLow, marginTop: 2 },
+  libOpen: { height: 46, paddingHorizontal: space(5) },
+
   container: { flex: 1, backgroundColor: colors.bg },
   content: { paddingHorizontal: space(4), gap: space(5) },
   bleed: { marginHorizontal: -space(4) },

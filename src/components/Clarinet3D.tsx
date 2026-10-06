@@ -166,15 +166,19 @@ export function Clarinet3D({
  * with a hand swaying side to side. It eases in once the scene is up and
  * melts away slowly on the first drag, so it never has to be closed.
  */
-function DragHint({
+export function DragHint({
   dismissed,
   bottom,
   size,
+  title = 'DRAG TO ROTATE',
+  sub = 'See it from every side',
 }: {
   dismissed: boolean;
   bottom: number;
   /** 'full' with a second line, 'compact' one line, 'icon' just the badge for a narrow view. */
   size: 'full' | 'compact' | 'icon';
+  title?: string;
+  sub?: string;
 }) {
   const show = useRef(new Animated.Value(0)).current;
   const sway = useRef(new Animated.Value(0)).current;
@@ -244,8 +248,8 @@ function DragHint({
       </View>
       {size !== 'icon' && (
         <View style={{ gap: 2 }}>
-          <Text style={styles.hintText}>DRAG TO ROTATE</Text>
-          {size === 'full' && <Text style={styles.hintSub}>See it from every side</Text>}
+          <Text style={styles.hintText}>{title}</Text>
+          {size === 'full' && <Text style={styles.hintSub}>{sub}</Text>}
         </View>
       )}
     </Animated.View>
