@@ -32,6 +32,7 @@ export function MagneticDock({
   maxScale = 1.42,
   reach = 110,
   gap = 10,
+  width,
 }: {
   items: DockItem[];
   iconSize?: number;
@@ -39,6 +40,12 @@ export function MagneticDock({
   /** How far from the finger, in points, a tile still swells. */
   reach?: number;
   gap?: number;
+  /**
+   * Stretch the dock to this width, each tile in an equal slot. Tiles then
+   * swell within their slot rather than pushing the others along, so a
+   * full-width dock never runs off the screen.
+   */
+  width?: number;
 }) {
   const row = useRef<View>(null);
   const rowX = useRef(0);
@@ -47,7 +54,8 @@ export function MagneticDock({
 
   // Tile centres at rest, from the dock's left edge. Measured against the
   // resting layout, not the swollen one, so the effect can't chase itself.
-  const centre = (i: number) => PAD + i * (iconSize + gap) + iconSize / 2;
+  const slotW = width ? (width - 2 * PAD) / items.length : 0;
+  const centre = (i: number) => (width ? PAD + i * slotW + slotW / 2 : PAD + i * (iconSize + gap) + iconSize / 2);
   const nearest = (x: number) => {
     let best = 0;
     for (let i = 1; i < items.length; i++) if (Math.abs(x - centre(i)) < Math.abs(x - centre(best))) best = i;
@@ -92,17 +100,23 @@ export function MagneticDock({
         onPanResponderTerminate: rest,
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [items.length, iconSize, gap, reach, maxScale]
+    [items.length, iconSize, gap, reach, maxScale, width],
   );
 
   return (
-    <View ref={row} style={[styles.dock, { gap, padding: PAD }]} {...pan.panHandlers}>
+    <View ref={row} style={[styles.dock, width ? { width, padding: PAD } : { gap, padding: PAD }]} {...pan.panHandlers}>
       {items.map((item, i) => {
         const s = scales[i];
         const size = Animated.multiply(s, iconSize);
         const lift = s.interpolate({ inputRange: [1, maxScale], outputRange: [0, -10] });
         return (
-          <View key={item.id} style={styles.slot} accessibilityRole="button" accessibilityLabel={item.label} accessibilityState={item.active ? { selected: true } : {}}>
+          <View
+            key={item.id}
+            style={[styles.slot, width ? { width: slotW } : null]}
+            accessibilityRole="button"
+            accessibilityLabel={item.label}
+            accessibilityState={item.active ? { selected: true } : {}}
+          >
             {pointing === i && (
               <View style={styles.tip} pointerEvents="none">
                 <Text style={styles.tipText}>{item.label}</Text>
