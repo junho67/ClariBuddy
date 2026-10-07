@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useRef } from 'react';
-import { Animated, Easing, StyleSheet, View, ViewStyle } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Easing, PanResponder, Pressable, StyleSheet, View, ViewStyle } from 'react-native';
+import { Text } from './ui/Text';
 import Svg, { Circle, G, Ellipse, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 import { colors } from '../theme/theme';
 
@@ -9,6 +10,11 @@ import { colors } from '../theme/theme';
  * The staff scrolls under a fixed playhead rather than moving a cursor along
  * it, which keeps the note you are playing in the same place on screen and
  * makes the motion continuous for long songs.
+ *
+ * Drag sideways to look ahead (or back) through the rest of the score; a
+ * button then appears to glide back to the note being played. The score keeps
+ * following the player underneath, so going back lands on wherever they are
+ * now, not where they were when they started looking.
  */
 
 const LINE_GAP = 13;
@@ -61,6 +67,11 @@ interface StaffNotationProps {
   hideNames?: boolean;
   /** The moving cursor belongs to a practice run, not to a preview. */
   playhead?: boolean;
+  /**
+   * How much the staff is scaled up on screen (ScoreFullscreen draws it
+   * enlarged), so a drag moves it exactly with the finger.
+   */
+  gestureScale?: number;
   style?: ViewStyle;
 }
 
@@ -73,6 +84,7 @@ export function StaffNotation({
   light = false,
   hideNames = false,
   playhead = true,
+  gestureScale = 1,
   style,
 }: StaffNotationProps) {
   const inkHi = light ? '#141218' : colors.textHi;
@@ -117,9 +129,64 @@ export function StaffNotation({
   const sy = (y: number) => (y - fit.viewY) * fit.scale;
 
   const shift = useRef(new Animated.Value(0)).current;
+  /** How far the learner has dragged away from the playhead position. */
+  const drag = useRef(new Animated.Value(0)).current;
+  const dragNow = useRef(0);
+  const base = useRef(0);
+  const [browsing, setBrowsing] = useState(false);
+
+  // Where the staff sits with the current note under the playhead.
+  base.current = -(noteX[currentIndex] ?? 0) * fit.scale + playheadX;
+  const fullW = contentW * fit.scale;
+  // The drag handler is made once (rebuilding it mid-gesture drops the drag),
+  // so everything it reads that changes lives in this ref.
+  const geo = useRef({ width, fullW, playheadX, gestureScale, browsing });
+  geo.current = { width, fullW, playheadX, gestureScale, browsing };
+  /** Keep the dragged staff on screen: from its first note to its last. */
+  const clampDrag = (d: number) => {
+    const g = geo.current;
+    const minTotal = Math.min(g.playheadX, g.width - g.fullW);
+    const maxTotal = g.playheadX;
+    return Math.max(minTotal, Math.min(maxTotal, base.current + d)) - base.current;
+  };
+
+  const backToNote = () => {
+    Animated.spring(drag, { toValue: 0, friction: 9, tension: 60, useNativeDriver: true }).start();
+    dragNow.current = 0;
+    setBrowsing(false);
+  };
+
+  // A new piece of music starts back at its current note.
+  useEffect(() => {
+    drag.setValue(0);
+    dragNow.current = 0;
+    setBrowsing(false);
+  }, [notes, drag]);
+
+  const pan = useMemo(() => {
+    let start = 0;
+    return PanResponder.create({
+      // Only sideways drags; vertical ones are left to the page's scroll.
+      // Capture, so a drag starting on a note or name still moves the staff.
+      onMoveShouldSetPanResponderCapture: (_, g) => Math.abs(g.dx) > 8 && Math.abs(g.dx) > Math.abs(g.dy) * 1.2,
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderGrant: () => {
+        drag.stopAnimation();
+        start = dragNow.current;
+      },
+      onPanResponderMove: (_, g) => {
+        const d = clampDrag(start + g.dx / geo.current.gestureScale);
+        dragNow.current = d;
+        drag.setValue(d);
+        if (Math.abs(d) > 24 !== geo.current.browsing) setBrowsing(Math.abs(d) > 24);
+      },
+      onPanResponderRelease: () => setBrowsing(Math.abs(dragNow.current) > 24),
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
-    const target = -(noteX[currentIndex] ?? 0) * fit.scale + playheadX;
+    const target = base.current;
     Animated.timing(shift, {
       toValue: target,
       duration: 420,
@@ -129,8 +196,8 @@ export function StaffNotation({
   }, [currentIndex, noteX, playheadX, shift, fit.scale]);
 
   return (
-    <View style={[styles.wrap, { width, height }, style]}>
-      <Animated.View style={{ transform: [{ translateX: shift }] }}>
+    <View style={[styles.wrap, { width, height }, style]} {...pan.panHandlers}>
+      <Animated.View style={{ transform: [{ translateX: Animated.add(shift, drag) }] }}>
         <Svg
           width={contentW * fit.scale}
           height={height}
@@ -248,7 +315,7 @@ export function StaffNotation({
 
       {/* Playhead stays put; the staff slides beneath it. */}
       {playhead && !hideNames && (
-      <View style={[styles.playhead, { left: playheadX - 18 }]} pointerEvents="none">
+      <View style={[styles.playhead, { left: playheadX - 18, opacity: browsing ? 0.25 : 1 }]} pointerEvents="none">
         <Svg width={36} height={height}>
           <Rect
             x={0}
@@ -269,12 +336,37 @@ export function StaffNotation({
         </Svg>
       </View>
       )}
+
+      {browsing && (
+        <Pressable onPress={backToNote} hitSlop={8} style={[styles.back, light && styles.backLight]} accessibilityLabel="Back to current note">
+          <Text style={[styles.backText, light && styles.backTextLight]}>
+            {playhead ? '↩ Back to current note' : '↩ Back to start'}
+          </Text>
+        </Pressable>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   wrap: { overflow: 'hidden', justifyContent: 'center' },
+  back: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    paddingHorizontal: 12,
+    height: 30,
+    borderRadius: 15,
+    justifyContent: 'center',
+    backgroundColor: colors.accent,
+    shadowColor: '#000',
+    shadowOpacity: 0.35,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+  },
+  backLight: { backgroundColor: '#141218' },
+  backText: { fontSize: 12, fontWeight: '800', color: colors.onAccent },
+  backTextLight: { color: '#fff' },
   playhead: { position: 'absolute', top: 0, bottom: 0 },
 });
 

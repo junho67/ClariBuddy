@@ -92,7 +92,7 @@ export function ScoreFullscreen({
 
       <View style={styles.staffArea}>
         <View style={{ width: fullW / zoom, height: STAFF_H, transform: [{ scale: zoom }] }}>
-          <StaffNotation notes={notes} beats={beats} currentIndex={currentIndex} width={fullW / zoom} height={STAFF_H} />
+          <StaffNotation notes={notes} beats={beats} currentIndex={currentIndex} width={fullW / zoom} height={STAFF_H} gestureScale={zoom} />
         </View>
       </View>
 
