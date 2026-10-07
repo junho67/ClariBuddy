@@ -160,7 +160,8 @@ export function CollectionScreen({ navigation }: Props) {
         <View style={styles.empty}>
           <Text style={styles.headline}>MY{'\n'}COLLECTION</Text>
           <MascotSays size={84} mood="point" message="Finish a song and it lands here 🎵" />
-          <PrimaryButton label="Find a song" onPress={() => navigation.navigate('Library')} />
+          {/* Opened from the Songs tab, so the songs are one step back. */}
+          <PrimaryButton label="Find a song" onPress={() => navigation.goBack()} />
         </View>
       </View>
     );
