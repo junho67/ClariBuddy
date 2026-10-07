@@ -10,11 +10,15 @@ import { findInstrument } from '../data/instruments';
 import { SKIN_BY_FUR } from '../data/skins';
 import { resetLocalState, setDailyGoal, setHomeMode, type LocalState } from '../storage/localStore';
 import { clearCalibration } from '../vision/calibrationStore';
+import { disableReminders, enableReminders, remindersSupported } from '../notifications/reminders';
 import { colors, radius, space, DISPLAY } from '../theme/theme';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
 const GOALS = [20, 30, 50, 80];
+/** Reminder times offered, as 24-hour hours. */
+const REMIND_AT = [8, 12, 17, 19, 21];
+const hourLabel = (h: number) => (h === 12 ? '12 PM' : h > 12 ? `${h - 12} PM` : `${h} AM`);
 
 /**
  * Settings, at the foot of the Stats screen: the daily goal, which path Home
@@ -25,6 +29,17 @@ export function SettingsPanel({ state, onChanged }: { state: LocalState; onChang
   const nav = useNavigation<Nav>();
   const [confirm, setConfirm] = useState<'camera' | 'reset' | null>(null);
   const [cameraCleared, setCameraCleared] = useState(false);
+  const [reminderNote, setReminderNote] = useState<string | null>(null);
+
+  const chooseReminder = async (hour: number | null) => {
+    setReminderNote(null);
+    if (hour === null) {
+      await disableReminders();
+    } else if (!(await enableReminders(hour, 0))) {
+      setReminderNote('Notifications are off for ClariBuddy. Turn them on in your phone’s Settings.');
+    }
+    onChanged();
+  };
   const homeMode = state.homeMode ?? (state.level === 'experienced' ? 'concert' : 'course');
 
   const forgetCamera = async () => {
@@ -61,6 +76,25 @@ export function SettingsPanel({ state, onChanged }: { state: LocalState; onChang
             <Chip label="Course" on={homeMode === 'course'} onPress={() => void setHomeMode('course').then(onChanged)} />
             <Chip label="Concert" on={homeMode === 'concert'} onPress={() => void setHomeMode('concert').then(onChanged)} />
           </View>
+        </Row>
+      </Group>
+
+      <Group title="Reminders">
+        <Row icon="calendar" label="Daily practice reminder">
+          {remindersSupported() ? (
+            <View style={[styles.chips, styles.wrapChips]}>
+              <Chip label="Off" on={!state.reminder} onPress={() => void chooseReminder(null)} />
+              {REMIND_AT.map((h) => (
+                <Chip key={h} label={hourLabel(h)} on={state.reminder?.hour === h} onPress={() => void chooseReminder(h)} />
+              ))}
+            </View>
+          ) : (
+            <Text style={styles.note}>Reminders work in the phone app.</Text>
+          )}
+          {reminderNote && <Text style={styles.note}>{reminderNote}</Text>}
+          {state.reminder && !reminderNote && (
+            <Text style={styles.note}>Skipped on days you've already practised.</Text>
+          )}
         </Row>
       </Group>
 
@@ -172,6 +206,8 @@ const styles = StyleSheet.create({
   rowValue: { fontSize: 14, fontWeight: '600', color: colors.textMid },
   action: { fontSize: 15, fontWeight: '700', color: colors.textHi },
   chips: { flexDirection: 'row', gap: space(2) },
+  wrapChips: { flexWrap: 'wrap' },
+  note: { fontSize: 12, lineHeight: 17, fontWeight: '600', color: colors.textLow },
   chip: { paddingHorizontal: space(3.5), height: 32, justifyContent: 'center', borderRadius: radius.pill, backgroundColor: colors.cardHi },
   chipOn: { backgroundColor: colors.accent },
   chipText: { fontSize: 13, fontWeight: '800', color: colors.textMid },

@@ -7,6 +7,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/types';
 import { openItem } from '../navigation/openItem';
 import { useLocalState } from '../storage/useLocalState';
+import { refreshReminders } from '../notifications/reminders';
 import {
   currentStreak,
   markSeen,
@@ -108,6 +109,8 @@ export function HomeScreen() {
   useFocusEffect(
     useCallback(() => {
       void reload();
+      // Back from practising: today no longer needs a reminder.
+      void refreshReminders();
     }, [reload])
   );
 

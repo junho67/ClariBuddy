@@ -45,6 +45,12 @@
           "cameraPermission": "ClariBuddy uses the camera to watch your fingers and check you are pressing the right keys, and to photograph sheet music you want to practise.",
           "microphonePermission": "ClariBuddy listens to what you play so it can tell you whether you hit the right note."
         }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#FFD23F"
+        }
       ]
     ]
   }

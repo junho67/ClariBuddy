@@ -84,6 +84,10 @@ export interface LocalState {
   ownedFurs: HazelFur[];
   /** The fur Hazel wears everywhere. */
   fur: HazelFur;
+  /** Daily practice reminder time, or null when reminders are off. */
+  reminder: { hour: number; minute: number } | null;
+  /** Whether the learner has been offered reminders (asked once, after a first run). */
+  reminderAsked: boolean;
 }
 
 const DEFAULT_STATE: LocalState = {
@@ -107,6 +111,8 @@ const DEFAULT_STATE: LocalState = {
   spentXp: 0,
   ownedFurs: ['classic'],
   fur: 'classic',
+  reminder: null,
+  reminderAsked: false,
 };
 
 /** XP for finishing a run, and the bonus when it had no wrong notes. */
@@ -312,6 +318,20 @@ export async function deleteScore(id: string): Promise<LocalState> {
   const progress = { ...state.progress };
   delete progress[id];
   const updated: LocalState = { ...state, scores: state.scores.filter((s) => s.id !== id), progress };
+  await saveLocalState(updated);
+  return updated;
+}
+
+export async function setReminder(reminder: LocalState['reminder']): Promise<LocalState> {
+  const state = await loadLocalState();
+  const updated: LocalState = { ...state, reminder, reminderAsked: true };
+  await saveLocalState(updated);
+  return updated;
+}
+
+export async function markReminderAsked(): Promise<LocalState> {
+  const state = await loadLocalState();
+  const updated: LocalState = { ...state, reminderAsked: true };
   await saveLocalState(updated);
   return updated;
 }

@@ -22,6 +22,7 @@ import { WEB_FRAME_WIDTH } from './src/hooks/useFrameSize';
 import { startPresence } from './src/online/presence';
 import { CheerToast } from './src/components/CheerToast';
 import { XpBurstLayer } from './src/components/fx/XpBurstLayer';
+import { refreshReminders } from './src/notifications/reminders';
 import { loadLocalState } from './src/storage/localStore';
 import type { ExperienceLevel } from './src/navigation/types';
 
@@ -50,6 +51,11 @@ export default function App() {
   // Join the practice room (no-op offline; it just keeps retrying quietly).
   useEffect(() => {
     void startPresence();
+  }, []);
+
+  // Re-plan the week's practice reminders from today's state.
+  useEffect(() => {
+    void refreshReminders();
   }, []);
 
   useEffect(() => {

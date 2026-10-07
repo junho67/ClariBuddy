@@ -20,6 +20,7 @@
     "expo-font": "~57.0.4",
     "expo-gl": "~57.0.2",
     "expo-image-picker": "~57.0.20",
+    "expo-notifications": "~57.0.22",
     "expo-status-bar": "~57.0.1",
     "fflate": "^0.8.3",
     "pitchy": "^4.1.0",

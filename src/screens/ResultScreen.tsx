@@ -18,6 +18,8 @@ import { SongCover } from '../components/ui/SongCover';
 import { Icon, type IconName } from '../components/ui/Icon';
 import { Mascot, MASCOT_NAME } from '../components/Mascot';
 import { OUTFIT_STEPS } from '../components/hazel/outfit';
+import { DEFAULT_REMINDER, enableReminders, remindersSupported } from '../notifications/reminders';
+import { markReminderAsked } from '../storage/localStore';
 import { colors, radius, space, DISPLAY } from '../theme/theme';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Result'>;
@@ -36,7 +38,10 @@ function formatElapsed(ms: number): string {
  */
 export function ResultScreen({ route, navigation }: Props) {
   const insets = useSafeAreaInsets();
-  const { state } = useLocalState();
+  const { state, loaded, reload } = useLocalState();
+  /** Offered once, after the first finished run: the moment it's most welcome. */
+  const offerReminder = loaded && remindersSupported() && !state.reminderAsked;
+  const [reminderNote, setReminderNote] = React.useState<string | null>(null);
   const {
     lessonId,
     totalCount,
@@ -172,6 +177,35 @@ export function ResultScreen({ route, navigation }: Props) {
                 </View>
               );
             })}
+          </View>
+        )}
+
+        {(offerReminder || reminderNote) && (
+          <View style={styles.remind}>
+            <Text style={styles.remindTitle}>🔔 Want Hazel to remind you?</Text>
+            {reminderNote ? (
+              <Text style={styles.remindBody}>{reminderNote}</Text>
+            ) : (
+              <>
+                <Text style={styles.remindBody}>One nudge a day at 7 PM, skipped on days you've already played.</Text>
+                <View style={styles.remindRow}>
+                  <Pressable
+                    style={[styles.remindBtn, styles.remindYes]}
+                    onPress={() =>
+                      void enableReminders(DEFAULT_REMINDER.hour, DEFAULT_REMINDER.minute).then((ok) => {
+                        setReminderNote(ok ? 'Done! Change the time any time in Stats → Settings.' : 'No problem. You can turn it on later in Settings.');
+                        void reload();
+                      })
+                    }
+                  >
+                    <Text style={styles.remindYesText}>Remind me</Text>
+                  </Pressable>
+                  <Pressable style={styles.remindBtn} onPress={() => void markReminderAsked().then(reload)}>
+                    <Text style={styles.remindNoText}>Not now</Text>
+                  </Pressable>
+                </View>
+              </>
+            )}
           </View>
         )}
 
@@ -320,6 +354,14 @@ const styles = StyleSheet.create({
     gap: space(1),
   },
   footerRow: { flexDirection: 'row', gap: space(3) },
+  remind: { alignSelf: 'stretch', gap: space(2), padding: space(4), borderRadius: radius.xl, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.lineHi },
+  remindTitle: { fontFamily: DISPLAY, fontSize: 17, fontWeight: '800', color: colors.textHi },
+  remindBody: { fontSize: 14, lineHeight: 20, color: colors.textMid },
+  remindRow: { flexDirection: 'row', gap: space(2), marginTop: space(1) },
+  remindBtn: { flex: 1, height: 42, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.cardHi },
+  remindYes: { backgroundColor: colors.accent },
+  remindYesText: { fontSize: 15, fontWeight: '800', color: colors.onAccent },
+  remindNoText: { fontSize: 15, fontWeight: '700', color: colors.textMid },
   ghost: { height: 44, alignItems: 'center', justifyContent: 'center' },
   ghostText: { fontSize: 15, fontWeight: '700', color: colors.textMid },
 });
