@@ -1,5 +1,6 @@
-import React, { useCallback, useMemo } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import React, { useCallback, useMemo, useRef } from 'react';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { SettingsPanel } from '../components/SettingsPanel';
 import { Text } from '../components/ui/Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
@@ -47,11 +48,13 @@ export function AnalyticsScreen() {
   const insets = useSafeAreaInsets();
   const nav = useNavigation<Nav>();
   const { state, reload } = useLocalState();
+  const scroller = useRef<ScrollView>(null);
+  const settingsY = useRef(0);
 
   useFocusEffect(
     useCallback(() => {
       void reload();
-    }, [reload])
+    }, [reload]),
   );
 
   const stats = useMemo(() => overall(state.attempts), [state.attempts]);
@@ -67,8 +70,11 @@ export function AnalyticsScreen() {
   }, [state.attempts]);
 
   const recent = useMemo(
-    () => Object.entries(state.attempts).sort((a, b) => (a[1].lastAt < b[1].lastAt ? 1 : -1)).slice(0, 6),
-    [state.attempts]
+    () =>
+      Object.entries(state.attempts)
+        .sort((a, b) => (a[1].lastAt < b[1].lastAt ? 1 : -1))
+        .slice(0, 6),
+    [state.attempts],
   );
 
   const tiles: { icon: IconName; color: string; value: string; label: string; fill?: boolean }[] = [
@@ -79,135 +85,158 @@ export function AnalyticsScreen() {
   ];
 
   return (
-    <ScrollView
-      style={styles.screen}
-      contentContainerStyle={[styles.content, { paddingTop: insets.top + space(3), paddingBottom: space(10) }]}
-      showsVerticalScrollIndicator={false}
-    >
-      {/* Hazel, dressed in whatever you've earned. */}
-      <View style={styles.hero}>
-        <View style={styles.heroSpot} />
-        <Mascot size={150} mood={stats.tries === 0 ? 'think' : 'cheer'} />
-      </View>
-      <Text style={styles.h1}>Your progress</Text>
+    <View style={styles.screen}>
+      <ScrollView
+        ref={scroller}
+        style={styles.screen}
+        contentContainerStyle={[styles.content, { paddingTop: insets.top + space(3), paddingBottom: space(10) }]}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Hazel, dressed in whatever you've earned. */}
+        <View style={styles.hero}>
+          <View style={styles.heroSpot} />
+          <Mascot size={150} mood={stats.tries === 0 ? 'think' : 'cheer'} />
+        </View>
+        <Text style={styles.h1}>Your progress</Text>
 
-      {stats.tries === 0 && (
-        <MascotSays
-          size={70}
-          mood="point"
-          message="Play to fill this up!"
-        />
-      )}
+        {stats.tries === 0 && <MascotSays size={70} mood="point" message="Play to fill this up!" />}
 
-      <View style={styles.tiles}>
-        {tiles.map((t) => (
-          <View key={t.label} style={styles.tile}>
-            <Icon name={t.icon} size={24} color={t.color} fill={t.fill ? t.color : undefined} weight={2} />
-            <View>
-              <Text style={styles.tileValue}>{t.value}</Text>
-              <Text style={styles.tileLabel}>{t.label}</Text>
-            </View>
-          </View>
-        ))}
-      </View>
-
-      {/* Hazel's closet: one item per finished unit. */}
-      <View>
-        <Text style={styles.section}>{MASCOT_NAME}'s closet</Text>
-        <View style={styles.closet}>
-          {OUTFIT_STEPS.map((s, i) => {
-            const got = i < units;
-            return (
-              <View key={s.item} style={[styles.closetItem, got && styles.closetItemOn]}>
-                <View style={{ opacity: got ? 1 : 0.25 }}>
-                  <SvgXml xml={hazelSvg({ face: got ? 'grin' : 'happy', items: [s.item] })} width={56} height={62} />
-                </View>
-                {!got && (
-                  <View style={styles.lock}>
-                    <Icon name="lock" size={14} color={colors.textHi} weight={2} />
-                  </View>
-                )}
-                <Text style={[styles.closetLabel, got && { color: colors.accent }]}>Unit {i + 1}</Text>
+        <View style={styles.tiles}>
+          {tiles.map((t) => (
+            <View key={t.label} style={styles.tile}>
+              <Icon name={t.icon} size={24} color={t.color} fill={t.fill ? t.color : undefined} weight={2} />
+              <View>
+                <Text style={styles.tileValue}>{t.value}</Text>
+                <Text style={styles.tileLabel}>{t.label}</Text>
               </View>
-            );
-          })}
-        </View>
-      </View>
-
-      {/* Khan-style course mastery. */}
-      <View>
-        <Text style={styles.section}>Mastery</Text>
-        <View style={styles.masteryBar}>
-          {[...MASTERY_ORDER].reverse().filter((m) => m !== 'new').map((m) =>
-            levels.count[m] > 0 ? (
-              <View key={m} style={{ flex: levels.count[m], backgroundColor: MASTERY_COLOR[m] }} />
-            ) : null
-          )}
-          {levels.count.new > 0 && <View style={{ flex: levels.count.new, backgroundColor: colors.cardHi }} />}
-        </View>
-        <View style={styles.masteryLegend}>
-          {(['mastered', 'proficient', 'familiar', 'attempted'] as Mastery[]).map((m) => (
-            <View key={m} style={styles.legendItem}>
-              <MasteryBadge level={m} size={14} />
-              <Text style={styles.legendText}>
-                {levels.count[m]} {MASTERY_LABEL[m]}
-              </Text>
             </View>
           ))}
         </View>
-      </View>
 
-      {/* Skills, area by area. */}
-      <View style={{ gap: space(3) }}>
-        <Text style={styles.section}>Skills</Text>
-        {DOMAINS.map((dom) => (
-          <ChunkyCard key={dom.id} onPress={() => nav.navigate('Bank')} style={styles.domainCard}>
-            <View style={styles.domainHead}>
-              <IconBubble icon={DOMAIN_ICON[dom.id]} color={DOMAIN_COLOR[dom.id]} size={36} />
-              <Text style={styles.domainName}>{dom.label}</Text>
-            </View>
-            {bySkill
-              .filter((s) => s.skill.domain === dom.id)
-              .map((s) => {
-                const m = masteryOf({ tries: s.tries, clean: s.clean, bestMistakes: 0, lastAt: '' });
-                return (
-                  <View key={s.skill.id} style={styles.skillRow}>
-                    <MasteryBadge level={m} size={20} />
-                    <Text style={styles.skillName} numberOfLines={1}>
-                      {s.skill.label}
-                    </Text>
-                    {m !== 'new' && (
-                      <Text style={[styles.skillLevel, { color: MASTERY_COLOR[m] }]}>{MASTERY_LABEL[m]}</Text>
-                    )}
+        {/* Hazel's closet: one item per finished unit. */}
+        <View>
+          <Text style={styles.section}>{MASCOT_NAME}'s closet</Text>
+          <View style={styles.closet}>
+            {OUTFIT_STEPS.map((s, i) => {
+              const got = i < units;
+              return (
+                <View key={s.item} style={[styles.closetItem, got && styles.closetItemOn]}>
+                  <View style={{ opacity: got ? 1 : 0.25 }}>
+                    <SvgXml xml={hazelSvg({ face: got ? 'grin' : 'happy', items: [s.item] })} width={56} height={62} />
                   </View>
-                );
-              })}
-          </ChunkyCard>
-        ))}
-      </View>
-
-      {recent.length > 0 && (
-        <View style={{ gap: space(2) }}>
-          <Text style={styles.section}>Recent</Text>
-          {recent.map(([key, rec]) => {
-            const m = masteryOf(rec);
-            return (
-              <View key={key} style={styles.recentRow}>
-                <MasteryBadge level={m} size={20} />
-                <Text style={styles.recentTitle} numberOfLines={1}>
-                  {titleOfKey(key)}
-                </Text>
-                <Text style={styles.recentTime}>{timeAgo(rec.lastAt)}</Text>
-              </View>
-            );
-          })}
+                  {!got && (
+                    <View style={styles.lock}>
+                      <Icon name="lock" size={14} color={colors.textHi} weight={2} />
+                    </View>
+                  )}
+                  <Text style={[styles.closetLabel, got && { color: colors.accent }]}>Unit {i + 1}</Text>
+                </View>
+              );
+            })}
+          </View>
         </View>
-      )}
-    </ScrollView>
+
+        {/* Khan-style course mastery. */}
+        <View>
+          <Text style={styles.section}>Mastery</Text>
+          <View style={styles.masteryBar}>
+            {[...MASTERY_ORDER]
+              .reverse()
+              .filter((m) => m !== 'new')
+              .map((m) =>
+                levels.count[m] > 0 ? (
+                  <View key={m} style={{ flex: levels.count[m], backgroundColor: MASTERY_COLOR[m] }} />
+                ) : null,
+              )}
+            {levels.count.new > 0 && <View style={{ flex: levels.count.new, backgroundColor: colors.cardHi }} />}
+          </View>
+          <View style={styles.masteryLegend}>
+            {(['mastered', 'proficient', 'familiar', 'attempted'] as Mastery[]).map((m) => (
+              <View key={m} style={styles.legendItem}>
+                <MasteryBadge level={m} size={14} />
+                <Text style={styles.legendText}>
+                  {levels.count[m]} {MASTERY_LABEL[m]}
+                </Text>
+              </View>
+            ))}
+          </View>
+        </View>
+
+        {/* Skills, area by area. */}
+        <View style={{ gap: space(3) }}>
+          <Text style={styles.section}>Skills</Text>
+          {DOMAINS.map((dom) => (
+            <ChunkyCard key={dom.id} onPress={() => nav.navigate('Bank')} style={styles.domainCard}>
+              <View style={styles.domainHead}>
+                <IconBubble icon={DOMAIN_ICON[dom.id]} color={DOMAIN_COLOR[dom.id]} size={36} />
+                <Text style={styles.domainName}>{dom.label}</Text>
+              </View>
+              {bySkill
+                .filter((s) => s.skill.domain === dom.id)
+                .map((s) => {
+                  const m = masteryOf({ tries: s.tries, clean: s.clean, bestMistakes: 0, lastAt: '' });
+                  return (
+                    <View key={s.skill.id} style={styles.skillRow}>
+                      <MasteryBadge level={m} size={20} />
+                      <Text style={styles.skillName} numberOfLines={1}>
+                        {s.skill.label}
+                      </Text>
+                      {m !== 'new' && (
+                        <Text style={[styles.skillLevel, { color: MASTERY_COLOR[m] }]}>{MASTERY_LABEL[m]}</Text>
+                      )}
+                    </View>
+                  );
+                })}
+            </ChunkyCard>
+          ))}
+        </View>
+
+        {recent.length > 0 && (
+          <View style={{ gap: space(2) }}>
+            <Text style={styles.section}>Recent</Text>
+            {recent.map(([key, rec]) => {
+              const m = masteryOf(rec);
+              return (
+                <View key={key} style={styles.recentRow}>
+                  <MasteryBadge level={m} size={20} />
+                  <Text style={styles.recentTitle} numberOfLines={1}>
+                    {titleOfKey(key)}
+                  </Text>
+                  <Text style={styles.recentTime}>{timeAgo(rec.lastAt)}</Text>
+                </View>
+              );
+            })}
+          </View>
+        )}
+
+        <View onLayout={(e) => (settingsY.current = e.nativeEvent.layout.y)}>
+          <SettingsPanel state={state} onChanged={reload} />
+        </View>
+      </ScrollView>
+      {/* Settings live at the foot of Stats; the gear jumps there. */}
+      <Pressable
+        onPress={() => scroller.current?.scrollTo({ y: settingsY.current - space(4), animated: true })}
+        hitSlop={10}
+        style={[styles.gear, { top: insets.top + space(3) }]}
+        accessibilityLabel="Settings"
+      >
+        <Icon name="gear" size={20} color={colors.textHi} weight={1.8} />
+      </Pressable>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  gear: {
+    position: 'absolute',
+    right: space(4),
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.cardHi,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   screen: { flex: 1, backgroundColor: colors.bg },
   content: { paddingHorizontal: space(4), gap: space(6) },
 

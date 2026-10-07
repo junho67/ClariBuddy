@@ -5,7 +5,8 @@ export type ExperienceLevel = 'beginner' | 'experienced';
 export type RootStackParamList = {
   Onboarding: undefined;
   LevelCheck: undefined;
-  ClarinetSelect: { next: 'LevelCheck' | 'Home' };
+  /** `back`: changing it later from Settings, so return there. */
+  ClarinetSelect: { next: 'LevelCheck' | 'Home' | 'back' };
   Home: { level: ExperienceLevel };
   /** Tabs inside Home; listed so navigate() is typed from anywhere. */
   HomeTab: undefined;

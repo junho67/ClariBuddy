@@ -34,6 +34,7 @@ export function ClarinetSelectScreen({ route, navigation }: Props) {
   const confirm = async () => {
     setSaving(true);
     await setInstrument(instrument.id);
+    if (route.params.next === 'back') return navigation.goBack();
     navigation.replace(route.params.next === 'Home' ? 'Home' : 'LevelCheck', {
       level: 'beginner',
     } as never);

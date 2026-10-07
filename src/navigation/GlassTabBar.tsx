@@ -1,13 +1,13 @@
 import React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
-import { Text } from '../components/ui/Text';
+import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
-import { Icon, type IconName } from '../components/ui/Icon';
+import type { IconName } from '../components/ui/Icon';
+import { MagneticDock } from '../components/ui/MagneticDock';
 import { colors } from '../theme/theme';
 
 const TAB_ICON: Record<string, IconName> = {
-  HomeTab: 'clarinet',
+  HomeTab: 'home',
   Plan: 'calendar',
   Bank: 'target',
   Library: 'note',
@@ -23,53 +23,43 @@ const TAB_LABEL: Record<string, string> = {
 };
 
 /**
- * The bottom bar: docked, flat, five even slots. The study screens are peers,
- * so no slot is raised above the others. (The file name predates the move
- * away from the frosted floating bar.)
+ * The bottom bar, as a magnetic dock (see MagneticDock): Home sits in the
+ * middle, the tile under your finger swells, and letting go switches tab.
+ * (The file name predates both the dock and the flat bar before it.)
  */
 export function GlassTabBar({ state, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
+  const bottom = Math.max(insets.bottom, 10);
 
+  // The bar keeps the dock's resting height; swollen tiles rise over the
+  // screen above instead of making the bar taller and the screen jump.
   return (
-    <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, 8) }]}>
-      {state.routes.map((route, i) => {
-        const focused = state.index === i;
-        const tint = focused ? colors.textHi : colors.textLow;
-        return (
-          <Pressable
-            key={route.key}
-            accessibilityRole="button"
-            accessibilityLabel={TAB_LABEL[route.name]}
-            accessibilityState={focused ? { selected: true } : {}}
-            onPress={() => {
-              const event = navigation.emit({
-                type: 'tabPress',
-                target: route.key,
-                canPreventDefault: true,
-              });
+    <View style={[styles.bar, { height: DOCK_REST_H + 8 + bottom }]}>
+      <View style={[styles.dockHolder, { bottom }]}>
+        <MagneticDock
+        items={state.routes.map((route, i) => {
+          const focused = state.index === i;
+          return {
+            id: route.key,
+            label: TAB_LABEL[route.name] ?? route.name,
+            icon: TAB_ICON[route.name] ?? 'note',
+            active: focused,
+            onPress: () => {
+              const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
               if (!focused && !event.defaultPrevented) navigation.navigate(route.name);
-            }}
-            style={styles.slot}
-          >
-            <Icon name={TAB_ICON[route.name] ?? 'note'} size={22} color={tint} weight={focused ? 2 : 1.6} />
-            <Text style={[styles.label, { color: tint }]} numberOfLines={1}>
-              {TAB_LABEL[route.name]}
-            </Text>
-          </Pressable>
-        );
-      })}
+            },
+          };
+        })}
+        />
+      </View>
     </View>
   );
 }
 
+/** The dock at rest: tile, dot, label and padding (see MagneticDock). */
+const DOCK_REST_H = 46 + 9 + 15 + 20;
+
 const styles = StyleSheet.create({
-  bar: {
-    flexDirection: 'row',
-    backgroundColor: colors.bg,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.lineHi,
-    paddingTop: 8,
-  },
-  slot: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3, paddingVertical: 2 },
-  label: { fontSize: 11, lineHeight: 14, fontWeight: '600', textAlign: 'center' },
+  bar: { backgroundColor: colors.bg, overflow: 'visible' },
+  dockHolder: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
 });

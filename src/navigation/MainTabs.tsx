@@ -16,9 +16,10 @@ export function MainTabs() {
       tabBar={(props) => <GlassTabBar {...props} />}
       screenOptions={{ headerShown: false }}
     >
-      <Tab.Screen name="HomeTab" component={HomeScreen} />
-      <Tab.Screen name="Plan" component={PlanScreen} />
+      {/* Home in the middle of the dock: Drills · Plan · Home · Songs · Stats. */}
       <Tab.Screen name="Bank" component={BankScreen} />
+      <Tab.Screen name="Plan" component={PlanScreen} />
+      <Tab.Screen name="HomeTab" component={HomeScreen} />
       <Tab.Screen name="Library" component={LibraryScreen} />
       <Tab.Screen name="Analytics" component={AnalyticsScreen} />
     </Tab.Navigator>
