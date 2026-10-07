@@ -12,11 +12,13 @@ import { colors, space } from '../theme/theme';
  * 'keys' fits every key, register key down to the little-finger levers, into
  * the part of the view left uncovered by `viewInsets`.
  */
-export type Framing = 'full' | 'upper' | 'hero' | 'assembly' | 'keys' | 'mouthpiece';
+export type Framing = 'full' | 'upper' | 'hero' | 'assembly' | 'keys' | 'mouthpiece' | 'cork';
 
 interface Clarinet3DProps {
   /** Tone holes to light up — normally the current note's fingering. */
   activeKeys?: KeyId[];
+  /** A short looping demonstration in place of the instrument: 'cork' greases a tenon. */
+  demo?: 'cork' | null;
   framing?: Framing;
   /** Drag to spin the instrument. Disable so a parent list can scroll over it. */
   interactive?: boolean;
@@ -47,6 +49,7 @@ interface Clarinet3DProps {
  */
 export function Clarinet3D({
   activeKeys = [],
+  demo = null,
   framing = 'full',
   interactive = true,
   autoRotate = true,
@@ -109,6 +112,10 @@ export function Clarinet3D({
   useEffect(() => {
     run(`window.__clarinet && window.__clarinet.setHands(${showHands});`);
   }, [showHands, run]);
+
+  useEffect(() => {
+    run(`window.__clarinet && window.__clarinet.setDemo(${JSON.stringify(demo)});`);
+  }, [demo, run]);
 
   useEffect(() => {
     run(`window.__clarinet && window.__clarinet.setModelScale(${modelScale});`);

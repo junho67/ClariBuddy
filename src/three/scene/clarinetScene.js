@@ -20,6 +20,7 @@
  *   window.__clarinet.setFraming('full' | 'upper' | 'hero' | 'assembly' | 'keys' | 'mouthpiece')
  *   window.__clarinet.setAutoRotate(true)
  *   window.__clarinet.setAssemblyStep(-1)   // -1 = assembled, 0..6 = tutorial
+ *   window.__clarinet.setDemo('cork' | null) // grease being put on a tenon cork
  *   window.__clarinet.setDebug(true)        // key labels and finger targets
  *   window.__clarinet.debugReport()         // fingertip-to-key error, mm
  */
@@ -1204,6 +1205,12 @@ function buildClarinet() {
   var STEP_FOCUS = [null, 'mouthpiece', 'bell', 'lower', 'barrel', 'mouthpiece', null];
 
   function setAssemblyStep(step) {
+    assemblyStepNow = step === null || step === undefined ? -1 : step;
+    setAssemblyStepInner(step);
+    if (demo.on) showDemoPieces();
+  }
+
+  function setAssemblyStepInner(step) {
     if (step === null || step === undefined || step < 0) {
       target.mouthpiece = 0; target.barrel = 0; target.lower = 0; target.bell = 0;
       target.reed = 0; target.lig = 0;
@@ -1241,6 +1248,8 @@ function buildClarinet() {
 
   function setHands(on) {
     handsWanted = !!on;
+    // The cork demo shows one joint on its own; hands come back after it.
+    if (demo && demo.on) return;
     if (rigged) {
       rigged.group.visible = handsWanted;
       hands.root.visible = false;
@@ -1249,7 +1258,178 @@ function buildClarinet() {
     }
   }
 
+  // ---------- cork grease demo ----------
+  //
+  // The guide's "cork grease" step: one joint alone, close on its lower tenon
+  // cork, and a lipstick-style tube of grease (the usual kind — twist up a few
+  // millimetres, draw a ring round the cork, then smooth it in). The tube
+  // touches the cork and rides up and down while the joint turns a full
+  // circle; a glossy layer follows exactly where it has been; the tube leaves,
+  // the grease shines as if rubbed in, fades, and it all begins again.
+
+  var assemblyStepNow = -1;
+  var CORK_Y = 4.53, CORK_H = 0.38, CORK_R = 0.162;
+  /** The tube comes in from the right and a little towards the viewer. */
+  var TUBE_YAW = 35 * D2R;
+  /** Where the tube touches, as a CylinderGeometry theta (from +z towards +x). */
+  var CONTACT_THETA = Math.PI / 2 - TUBE_YAW;
+  var TUBE_TIP = 0.835;
+  var DEMO_LOOP = 7.5;
+  var demo = { on: false, t: 0, spin: 0, spin0: 0, painted: -1, group: null, tube: null, coat: null, coatMat: null };
+
+  function labelTexture() {
+    var c = document.createElement('canvas');
+    c.width = 512; c.height = 96;
+    var g = c.getContext('2d');
+    g.fillStyle = '#f4f2ec';
+    g.fillRect(0, 0, c.width, c.height);
+    g.fillStyle = '#1d4fa8';
+    g.font = '800 44px Helvetica, Arial, sans-serif';
+    g.textBaseline = 'middle';
+    g.fillText('CORK GREASE', 22, 50);
+    g.fillRect(0, 6, c.width, 5);
+    g.fillRect(0, c.height - 11, c.width, 5);
+    var t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  }
+
+  /** A lipstick-style tube, built along +y with the grease stick at the top. */
+  function buildGreaseTube() {
+    var tube = new THREE.Group();
+    var body = new THREE.MeshPhysicalMaterial({ color: 0x1d4fa8, roughness: 0.28, metalness: 0.1, clearcoat: 0.8, clearcoatRoughness: 0.2 });
+    var white = new THREE.MeshStandardMaterial({ color: 0xf4f2ec, roughness: 0.35 });
+    var ring = new THREE.MeshStandardMaterial({ color: 0x9aa3ad, roughness: 0.3, metalness: 0.8 });
+    var grease = new THREE.MeshPhysicalMaterial({ color: 0xf3e9d2, roughness: 0.25, clearcoat: 0.6, clearcoatRoughness: 0.3, sheen: 0.4 });
+    function cyl(r, y0, y1, mat, seg) {
+      var m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, y1 - y0, seg || 40), mat);
+      m.position.y = (y0 + y1) / 2;
+      tube.add(m);
+      return m;
+    }
+    cyl(0.126, -0.10, 0, ring);                    // twist ring at the base
+    cyl(0.12, 0, 0.62, body);                      // the tube
+    var band = cyl(0.1215, 0.24, 0.46, new THREE.MeshStandardMaterial({ map: labelTexture(), roughness: 0.4 }));
+    band.rotation.y = -0.6;                        // label towards the viewer
+    cyl(0.122, 0.62, 0.68, white);                 // collar
+    cyl(0.095, 0.68, 0.80, grease, 32);            // the stick, twisted up
+    var tip = new THREE.Mesh(new THREE.SphereGeometry(0.095, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), grease);
+    tip.scale.y = 0.37;
+    tip.position.y = 0.80;
+    tube.add(tip);
+    return tube;
+  }
+
+  function ensureDemo() {
+    if (demo.group) return;
+    demo.group = new THREE.Group();
+    demo.tube = buildGreaseTube();
+    // Lay it on its side, stick pointing in at the cork, then swing it round
+    // so it comes from the front-right rather than straight across.
+    var holder = new THREE.Group();
+    demo.tube.rotation.z = Math.PI / 2;            // +y (the stick) now points to -x
+    holder.add(demo.tube);
+    holder.rotation.y = -TUBE_YAW;               // negative: towards the camera
+    demo.holder = holder;
+    demo.group.add(holder);
+    root.add(demo.group);
+    demo.coatMat = new THREE.MeshPhysicalMaterial({
+      color: 0xffffff, roughness: 0.06, clearcoat: 1, clearcoatRoughness: 0.03,
+      emissive: 0x4a4436, transparent: true, opacity: 0, depthWrite: false
+    });
+  }
+
+  function showDemoPieces() {
+    showReference(false);
+    Object.keys(P).forEach(function (k) {
+      P[k].visible = k === 'upper';
+      focusTarget[k] = 1;
+    });
+    hands.root.visible = false;
+    if (rigged) rigged.group.visible = false;
+  }
+
+  function setDemo(name) {
+    var on = name === 'cork';
+    if (on === demo.on) return;
+    demo.on = on;
+    if (on) {
+      ensureDemo();
+      demo.group.visible = true;
+      demo.t = 0;
+      demo.spin = 0;
+      demo.painted = -1;
+      showDemoPieces();
+    } else {
+      if (demo.group) demo.group.visible = false;
+      if (demo.coat) demo.coat.visible = false;
+      P.upper.rotation.y = 0;
+      Object.keys(P).forEach(function (k) { P[k].visible = true; });
+      setAssemblyStep(assemblyStepNow);
+      setHands(handsWanted);
+    }
+  }
+
+  /** The glossy layer over the part of the cork the tube has touched. */
+  function paint(fromTheta, length) {
+    if (Math.abs(length - demo.painted) < 0.02) return;
+    demo.painted = length;
+    if (demo.coat) { P.upper.remove(demo.coat); demo.coat.geometry.dispose(); demo.coat = null; }
+    if (length <= 0.001) return;
+    demo.coat = new THREE.Mesh(
+      new THREE.CylinderGeometry(CORK_R + 0.004, CORK_R + 0.004, CORK_H * 0.96, 48, 1, true, fromTheta, length),
+      demo.coatMat
+    );
+    demo.coat.position.y = CORK_Y;
+    P.upper.add(demo.coat);
+  }
+
+  function ease(x) { return x < 0 ? 0 : x > 1 ? 1 : x * x * (3 - 2 * x); }
+
+  function updateDemo(dt) {
+    if (!demo.on) return;
+    demo.t = (demo.t + dt) % DEMO_LOOP;
+    var t = demo.t;
+    if (t < dt) { demo.painted = -1; paint(0, 0); demo.coatMat.opacity = 0; }
+
+    // The joint turns slowly all the time, and briskly while the grease goes on.
+    var touching = t >= 1.0 && t < 4.4;
+    demo.spin += dt * (touching ? (2 * Math.PI) / 3.4 : 0.35);
+    // Turned this way the greased part comes round to the front first,
+    // trailing the tube, so you see it go on.
+    P.upper.rotation.y = -demo.spin;
+    if (t >= 1.0 && t - dt < 1.0) demo.spin0 = demo.spin;
+
+    // Tube: in, along the cork, out.
+    var reach = t < 1.0 ? ease(t / 1.0) : t < 4.4 ? 1 : 1 - ease((t - 4.4) / 0.8);
+    var far = 2.4;
+    var dist = CORK_R + TUBE_TIP + 0.004 + (1 - reach) * far;
+    demo.tube.position.set(0, 0, 0);
+    demo.holder.position.set(0, CORK_Y + (touching ? Math.sin((t - 1.0) * 4.2) * CORK_H * 0.32 : 0), 0);
+    // The tube is laid along -x from its base; push its base out to `dist`.
+    demo.tube.position.x = dist;
+    demo.holder.visible = t < 5.3;
+
+    // Grease follows the contact point round the turning cork.
+    var turned = Math.min(2 * Math.PI, Math.max(0, (t >= 1.0 ? demo.spin : demo.spin0) - demo.spin0));
+    // With the joint at -spin, the contact point sits at local θc + spin.
+    if (t >= 1.0 && t < 4.4) paint(CONTACT_THETA + demo.spin0, turned);
+    else if (t >= 4.4 && demo.painted < 2 * Math.PI - 0.05) paint(CONTACT_THETA + demo.spin0, 2 * Math.PI);
+
+    // Fresh grease is glossy; rubbed in it shines once, then settles and fades.
+    var o;
+    if (t < 1.0) o = 0;
+    else if (t < 5.2) o = 0.9;
+    else if (t < 6.4) o = 0.9 + 0.1 * Math.sin(((t - 5.2) / 1.2) * Math.PI);
+    else o = 0.9 * (1 - ease((t - 6.4) / 1.0));
+    demo.coatMat.opacity = o;
+    // A soft glow sweeps once through it while it's "rubbed in".
+    var rub = t >= 5.2 && t < 6.4 ? Math.sin(((t - 5.2) / 1.2) * Math.PI) : 0;
+    demo.coatMat.emissive.setRGB(0.29 + 0.25 * rub, 0.27 + 0.22 * rub, 0.21 + 0.14 * rub);
+  }
+
   function update(dt, elapsed) {
+    updateDemo(dt);
     hands.update(dt);
     updateDebugLines();
     if (rigged) {
@@ -1321,6 +1501,7 @@ function buildClarinet() {
     root: wrapper,
     setActiveKeys: setActiveKeys,
     setAssemblyStep: setAssemblyStep,
+    setDemo: setDemo,
     setHands: setHands,
     attachRiggedHands: attachRiggedHands,
     setDebug: setDebug,
@@ -2395,6 +2576,8 @@ var FRAMING = {
   // Close on the mouthpiece as assembly step 1 holds it (reed on, lifted clear
   // of the barrel), turned three-quarters so the reed faces the camera.
   mouthpiece: { z: 7.4, targetY: 6.75, tilt: 0.1, rotY: 2.3 },
+  // Close on the upper joint's lower tenon cork, for the cork grease demo.
+  cork: { z: 6.2, targetY: 4.53 - HEIGHT / 2 + 0.35, tilt: 0.16 },
   // Every key, register key to little-finger levers, fitted into the part of
   // the view no panel covers (see setViewInsets).
   keys: { fit: true, margin: 0.35, tilt: 0.04 }
@@ -2500,7 +2683,8 @@ window.__clarinet = {
     var k = typeof v === 'number' && isFinite(v) && v > 0 ? v : 1;
     model.root.scale.setScalar(k);
   },
-  setAssemblyStep: function (i) { model.setAssemblyStep(i); }
+  setAssemblyStep: function (i) { model.setAssemblyStep(i); },
+  setDemo: function (name) { model.setDemo(name || null); }
 };
 
 var last = performance.now(), elapsed = 0;

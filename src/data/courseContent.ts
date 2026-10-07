@@ -24,6 +24,8 @@ export interface View3D {
   framing?: Framing;
   /** Turn slowly; off when the point is a particular key facing the camera. */
   rotate?: boolean;
+  /** A looping demonstration instead: 'cork' shows grease going onto a tenon cork. */
+  demo?: 'cork';
 }
 
 /** Parts laid out and turning: the default for anything about the instrument itself. */
@@ -112,7 +114,11 @@ export const GUIDES: Guide[] = [
     view: APART,
     steps: [
       { title: 'Case right-side up', body: 'Logo on top before you open.', view: APART },
-      { title: 'Cork grease', body: 'A tiny bit, every 2–3 days.', view: APART },
+      {
+        title: 'Cork grease',
+        body: 'A tiny bit, every 2–3 days. Draw a ring round the cork, then rub it in.',
+        view: { demo: 'cork', framing: 'cork', rotate: false },
+      },
       { title: 'Bottom up', body: 'Bell first. Twist, don’t push.', view: { assemblyStep: 2, framing: 'assembly', rotate: true } },
       { title: 'Mind the bridge key', body: 'Press the rings, then join.', view: { assemblyStep: 3, framing: 'assembly', rotate: true } },
       {

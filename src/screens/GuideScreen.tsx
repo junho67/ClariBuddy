@@ -100,6 +100,7 @@ export function GuideScreen({ route, navigation }: Props) {
             assemblyStep={shown?.assemblyStep ?? -1}
             activeKeys={shown?.keys ?? []}
             showHands={!!shown?.hands}
+            demo={shown?.demo ?? null}
             autoRotate={!!shown?.rotate}
             interactive
           />
