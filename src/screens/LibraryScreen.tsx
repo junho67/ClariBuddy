@@ -81,6 +81,10 @@ export function LibraryScreen() {
     () => filtered.filter((s) => missingFor(s).length > 0).sort((a, b) => missingFor(a).length - missingFor(b).length),
     [filtered, missingFor]
   );
+  const finishedCount =
+    SONGS.filter((s) => state.progress[s.id]).length +
+    state.scores.filter((s) => state.progress[s.id]).length +
+    PIECES.filter((p) => (state.attempts[stepKey(p.id, 'perform')]?.tries ?? 0) > 0).length;
   const totalStars = SONGS.reduce((n, s) => n + starsFor(state.progress[s.id]), 0);
 
   const open = (song: Song) => navigation.navigate('SongDetail', { songId: song.id });
@@ -124,6 +128,30 @@ export function LibraryScreen() {
         )}
 
         <MascotSays size={78} mood={ready.length ? 'play' : 'point'} message={hazel} />
+
+        {/* What you've finished, as a surfable 3D collection. */}
+        {!query && (
+          <Pressable onPress={() => navigation.navigate('Collection')} accessibilityLabel="My collection">
+            {({ pressed }) => (
+              <View style={[styles.collection, pressed && { opacity: 0.85 }]}>
+                <View style={styles.collectionStack}>
+                  {[2, 1, 0].map((i) => (
+                    <View key={i} style={[styles.collectionCard, { left: i * 12, top: -i * 6, opacity: 1 - i * 0.25, transform: [{ rotate: `${-8 + i * 4}deg` }] }]}>
+                      <SongCover seed={`stack-${i}`} size={44} radius={4} />
+                    </View>
+                  ))}
+                </View>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={styles.collectionTitle}>My collection</Text>
+                  <Text style={styles.collectionMeta}>
+                    {finishedCount ? `${finishedCount} finished · swipe through them` : 'Finish a song to start it'}
+                  </Text>
+                </View>
+                <Icon name="chevron" size={18} color={colors.textMid} weight={2} />
+              </View>
+            )}
+          </Pressable>
+        )}
 
         {/* Every score in the app on one bookshelf: browse, pull one out, open it. */}
         {!query && <LibraryShelf state={state} learned={learned} navigation={navigation} />}
@@ -428,6 +456,22 @@ function BookDetail({
 }
 
 const styles = StyleSheet.create({
+  collection: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space(4),
+    paddingVertical: space(4),
+    paddingLeft: space(4),
+    paddingRight: space(4),
+    borderRadius: radius.xl,
+    backgroundColor: '#050505',
+    borderWidth: 1,
+    borderColor: colors.lineHi,
+  },
+  collectionStack: { width: 74, height: 50 },
+  collectionCard: { position: 'absolute', top: 0, borderRadius: 4, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(0,0,0,0.6)' },
+  collectionTitle: { fontFamily: DISPLAY, fontSize: 18, fontWeight: '800', color: colors.textHi, letterSpacing: -0.3 },
+  collectionMeta: { fontSize: 12, fontWeight: '600', color: colors.textLow },
   libHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   libCount: { fontSize: 13, fontWeight: '700', color: colors.textLow },
   libFilters: { flexDirection: 'row', gap: space(2) },

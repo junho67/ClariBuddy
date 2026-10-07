@@ -24,6 +24,7 @@ import { PracticeRoomScreen } from '../screens/PracticeRoomScreen';
 import { ImportScoreScreen } from '../screens/ImportScoreScreen';
 import { MyScoreScreen } from '../screens/MyScoreScreen';
 import { ShopScreen } from '../screens/ShopScreen';
+import { CollectionScreen } from '../screens/CollectionScreen';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
@@ -64,6 +65,7 @@ export function RootNavigator({ initialRouteName, initialLevel }: RootNavigatorP
         <Stack.Screen name="ImportScore" component={ImportScoreScreen} />
         <Stack.Screen name="MyScore" component={MyScoreScreen} />
         <Stack.Screen name="Shop" component={ShopScreen} />
+        <Stack.Screen name="Collection" component={CollectionScreen} />
         <Stack.Screen name="Piece" component={PieceScreen} />
         <Stack.Screen name="PracticeRoom" component={PracticeRoomScreen} />
         <Stack.Screen name="Guide" component={GuideScreen} />

@@ -20,6 +20,8 @@ export type RootStackParamList = {
   SongDetail: { songId: string };
   /** Pick a MusicXML / MIDI file and turn it into a practice score. */
   ImportScore: undefined;
+  /** Finished songs, surfed as a 3D track of cards. */
+  Collection: undefined;
   /** Hazel's closet: furs bought with XP. */
   Shop: undefined;
   /** One imported score: fix its notes, then practise it in sections. */
