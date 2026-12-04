@@ -119,6 +119,35 @@ main { position: relative; z-index: 1; max-width: 880px; margin: 0 auto; padding
 }
 .subtab[aria-selected="true"] { color: var(--ink); text-decoration: underline; text-underline-offset: 6px; }
 
+/* ---- Blocked times ---------------------------------------------------- */
+.subtabs { gap: 18px; }
+.blockform {
+  display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 10px; align-items: end;
+  padding: 18px; border-radius: 22px; border: 1px solid var(--edge); background: var(--glass);
+  backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); margin-bottom: 12px;
+}
+.blockform h2 { grid-column: 1 / -1; margin: 0; font: 700 18px/1.2 var(--display); }
+.blockform p { grid-column: 1 / -1; margin: -4px 0 4px; font-size: 13px; color: var(--mid); }
+.blockform label { display: grid; gap: 6px; font: 600 12px/1 var(--body); color: var(--mid); }
+.blockform input, .blockform select {
+  height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--edge);
+  background: rgba(255,255,255,0.04); color: var(--ink); font: 500 15px/1 var(--body); color-scheme: dark;
+}
+.blockform input:focus, .blockform select:focus { outline: 2px solid var(--cyan); outline-offset: 1px; }
+.blockform .wide { grid-column: 1 / -1; }
+.blockform .allday { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ink); }
+.blockform .allday input { width: 18px; height: 18px; }
+.blockform .act { grid-column: 1 / -1; margin: 0; }
+.blockrow {
+  display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 18px;
+  border: 1px solid var(--edge); background: var(--glass);
+}
+.blockrow .when { font: 700 16px/1.3 var(--display); }
+.blockrow .why { font-size: 13px; color: var(--mid); margin-top: 2px; }
+.blockrow .grow { flex: 1; min-width: 0; }
+.blockrow .act { flex: 0 0 auto; margin: 0; }
+.blockrow i { width: 8px; height: 8px; border-radius: 50%; background: var(--violet); box-shadow: 0 0 12px var(--violet); flex: 0 0 auto; }
+
 /* ---- Cards ----------------------------------------------------------- */
 .list { display: grid; gap: 12px; }
 .card {
@@ -209,6 +238,8 @@ body.ready .card, body.ready .empty, body.ready .tile, body.ready .hero, body.re
 
 @media (max-width: 560px) {
   .tiles { grid-template-columns: repeat(2, 1fr); }
+  .blockform { grid-template-columns: 1fr 1fr; }
+  .blockform label:first-of-type { grid-column: 1 / -1; }
   .stats { grid-template-columns: 1fr 1fr; }
   .stat.main { grid-column: 1 / -1; }
   .card { grid-template-columns: 1fr; gap: 12px; }
@@ -251,7 +282,7 @@ body.ready .card, body.ready .empty, body.ready .tile, body.ready .hero, body.re
     <button class="tile" role="tab" data-tab="done"><span class="tick"></span><div class="lbl">완료</div><div class="num" data-n="done">–</div></button>
     <button class="tile" role="tab" data-tab="rejected"><span class="tick"></span><div class="lbl">거절</div><div class="num" data-n="rejected">–</div></button>
   </nav>
-  <div class="subtabs"><button class="subtab" role="tab" data-tab="cancelled" type="button">학생 취소 <span data-n="cancelled"></span></button></div>
+  <div class="subtabs"><button class="subtab" role="tab" data-tab="blocks" type="button">시간 막기 <span id="blockCount"></span></button><button class="subtab" role="tab" data-tab="cancelled" type="button">학생 취소 <span data-n="cancelled"></span></button></div>
 
   <section class="list" id="list" aria-live="polite"><div class="skeleton"></div><div class="skeleton"></div></section>
 </main>
@@ -278,7 +309,8 @@ const fShort = new Intl.DateTimeFormat('ko-KR', { ...TZ, month: 'numeric', day: 
 const fClock = new Intl.DateTimeFormat('ko-KR', { ...TZ, month: 'long', day: 'numeric', weekday: 'short', hour: 'numeric', minute: '2-digit' });
 
 let bookings = [];
-const TABS = ['pending', 'upcoming', 'done', 'rejected', 'cancelled'];
+const TABS = ['pending', 'upcoming', 'done', 'rejected', 'cancelled', 'blocks'];
+let blocks = [];
 let tab = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'pending';
 
 const ended = (b) => b.startsAt + b.minutes * 60000 < Date.now();
@@ -333,12 +365,13 @@ function renderTop() {
 function actionsFor(b, where) {
   const btn = (status, label, cls) => '<button type="button" class="act ' + cls + '" data-id="' + b.id + '" data-status="' + status + '">' + label + '</button>';
   if (where === 'pending') return btn('confirmed', '승인', 'yes') + btn('rejected', '거절', 'no');
-  if (where === 'upcoming') return btn('completed', '끝난 레슨', '') + btn('rejected', '취소하기', 'no');
+  if (where === 'upcoming') return btn('completed', '끝난 레슨', '') + btn('rejected', '레슨 취소', 'no');
   if (where === 'rejected' && !ended(b)) return btn('confirmed', '다시 승인', '');
   return '';
 }
 
 function renderList() {
+  if (tab === 'blocks') return renderBlocks();
   const shown = bookings.filter((b) => bucket(b) === tab);
   shown.sort((a, b) => (tab === 'pending' || tab === 'upcoming' ? a.startsAt - b.startsAt : b.startsAt - a.startsAt));
   const list = document.getElementById('list');
@@ -366,6 +399,96 @@ function renderList() {
       '<dl>' + rows.map(([k, v, cls]) => '<dt>' + k + '</dt><dd' + (cls ? ' class="' + cls + '"' : '') + '>' + v + '</dd>').join('') + '</dl>' +
       (actions ? '<div class="actions">' + actions + '</div>' : '') + '</div></article>';
   }).join('');
+}
+
+// ---- Blocked times. The teacher works in Korean time, whatever the browser's zone.
+const KST_MS = 9 * 3600000;
+const pad = (n) => String(n).padStart(2, '0');
+/** "2026-12-05" and "14:30" in Korean time, as ms since 1970. */
+function kst(date, time) {
+  const [y, m, d] = date.split('-').map(Number);
+  const [hh, mm] = time.split(':').map(Number);
+  return Date.UTC(y, m - 1, d, hh, mm) - KST_MS;
+}
+function todayKST() {
+  const t = new Date(Date.now() + KST_MS);
+  return t.getUTCFullYear() + '-' + pad(t.getUTCMonth() + 1) + '-' + pad(t.getUTCDate());
+}
+const TIMES = [];
+for (let m = 0; m <= 24 * 60; m += 30) TIMES.push(pad(Math.floor(m / 60) % 24 === 0 && m === 1440 ? 24 : Math.floor(m / 60)) + ':' + pad(m % 60));
+const timeOptions = (chosen) => TIMES.map((t) => '<option' + (t === chosen ? ' selected' : '') + '>' + t + '</option>').join('');
+
+function renderBlocks() {
+  const list = document.getElementById('list');
+  const form =
+    '<form class="blockform" id="blockForm">' +
+      '<h2>시간 막기</h2><p>막은 시간에는 학생이 레슨을 신청할 수 없어요. 앱에서는 이미 찬 시간처럼 보여요.</p>' +
+      '<label>날짜<input type="date" id="bDate" required value="' + todayKST() + '" min="' + todayKST() + '"></label>' +
+      '<label>시작<select id="bFrom">' + timeOptions('09:00') + '</select></label>' +
+      '<label>끝<select id="bTo">' + timeOptions('12:00') + '</select></label>' +
+      '<label class="allday wide"><input type="checkbox" id="bAll"> 하루 종일</label>' +
+      '<label class="wide">메모 (나만 보여요)<input id="bNote" maxlength="120" placeholder="예: 연주회, 휴가"></label>' +
+      '<button class="act yes" type="submit">이 시간 막기</button>' +
+    '</form>';
+  const rows = blocks.length
+    ? blocks.map((b) => {
+        const s = new Date(b.startsAt), e = new Date(b.endsAt);
+        const allDay = (b.endsAt - b.startsAt) % 86400000 === 0 && fTime.format(s) === fTime.format(e);
+        const sameDay = fMonthDay(s) === fMonthDay(new Date(b.endsAt - 1));
+        const when = allDay
+          ? fMonthDay(s) + (b.endsAt - b.startsAt > 86400000 ? ' – ' + fMonthDay(new Date(b.endsAt - 1)) : '') + ' 하루 종일'
+          : fMonthDay(s) + ' ' + fTime.format(s) + ' – ' + (sameDay ? '' : fMonthDay(e) + ' ') + fTime.format(e);
+        return '<div class="blockrow"><i></i><div class="grow"><div class="when">' + esc(when) + '</div>' +
+          (b.note ? '<div class="why">' + esc(b.note) + '</div>' : '') + '</div>' +
+          '<button type="button" class="act no" data-unblock="' + b.id + '">막기 풀기</button></div>';
+      }).join('')
+    : '<div class="empty">막아 둔 시간이 없어요.</div>';
+  list.innerHTML = form + rows;
+  const all = document.getElementById('bAll');
+  all.addEventListener('change', () => {
+    document.getElementById('bFrom').disabled = all.checked;
+    document.getElementById('bTo').disabled = all.checked;
+  });
+  document.getElementById('blockForm').addEventListener('submit', addBlock);
+}
+const fMD = new Intl.DateTimeFormat('ko-KR', { ...TZ, month: 'long', day: 'numeric', weekday: 'short' });
+function fMonthDay(d) { return fMD.format(d); }
+
+async function addBlock(e) {
+  e.preventDefault();
+  const date = document.getElementById('bDate').value;
+  if (!date) return toast('날짜를 골라 주세요.', 'var(--red)');
+  const allDay = document.getElementById('bAll').checked;
+  const from = allDay ? '00:00' : document.getElementById('bFrom').value;
+  const to = allDay ? '24:00' : document.getElementById('bTo').value;
+  const startsAt = kst(date, from);
+  const endsAt = kst(date, to);
+  if (endsAt <= startsAt) return toast('끝 시간이 시작보다 뒤여야 해요.', 'var(--red)');
+  const btn = e.target.querySelector('button[type=submit]');
+  btn.disabled = true;
+  try {
+    const res = await fetch('/api/blocks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ startsAt, endsAt, note: document.getElementById('bNote').value.trim() }) });
+    const body = await res.json().catch(() => ({}));
+    if (res.status === 401 && body.login) { location.reload(); return; }
+    if (!res.ok) throw new Error(body.error || res.status);
+    toast(body.overlapping ? '막았어요. 이 시간에 이미 잡힌 레슨 ' + body.overlapping + '개는 그대로예요.' : '막았어요.', body.overlapping ? 'var(--volt)' : 'var(--green)');
+    await loadBlocks();
+  } catch (err) {
+    toast('막지 못했어요. 다시 시도해 주세요.', 'var(--red)');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function loadBlocks() {
+  try {
+    const res = await fetch('/api/blocks', { cache: 'no-store' });
+    if (!res.ok) return;
+    blocks = (await res.json()).blocks || [];
+    const upcoming = blocks.filter((b) => b.endsAt > Date.now()).length;
+    document.getElementById('blockCount').textContent = upcoming ? '· ' + upcoming : '';
+    if (tab === 'blocks') renderBlocks();
+  } catch {}
 }
 
 function isEmail(t) { return /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]{2,}$/.test(String(t)); }
@@ -432,10 +555,34 @@ function select(next) {
 }
 document.querySelectorAll('[data-tab]').forEach((el) => el.addEventListener('click', () => select(el.dataset.tab)));
 
-const DONE_TEXT = { confirmed: ['승인했어요', 'var(--volt)'], rejected: ['거절했어요', 'var(--red)'], completed: ['끝난 레슨으로 옮겼어요', 'var(--green)'] };
+const DONE_TEXT = { confirmed: ['승인했어요', 'var(--volt)'], rejected: ['거절했어요. 학생 앱에는 취소로 보여요.', 'var(--red)'], completed: ['끝난 레슨으로 옮겼어요', 'var(--green)'] };
 document.getElementById('list').addEventListener('click', async (e) => {
+  const un = e.target.closest('button[data-unblock]');
+  if (un) {
+    un.disabled = true;
+    try {
+      const res = await fetch('/api/blocks?id=' + encodeURIComponent(un.dataset.unblock), { method: 'DELETE' });
+      const body = await res.json().catch(() => ({}));
+      if (res.status === 401 && body.login) { location.reload(); return; }
+      if (!res.ok) throw new Error(body.error || res.status);
+      toast('막기를 풀었어요.', 'var(--green)');
+      await loadBlocks();
+    } catch {
+      un.disabled = false;
+      toast('풀지 못했어요. 다시 시도해 주세요.', 'var(--red)');
+    }
+    return;
+  }
   const b = e.target.closest('button[data-status]');
   if (!b) return;
+  // Turning a lesson down asks for a second tap, so a slip doesn't cancel it.
+  if (b.dataset.status === 'rejected' && b.dataset.armed !== '1') {
+    b.dataset.armed = '1';
+    const label = b.textContent;
+    b.textContent = '한 번 더 누르면 ' + (label === '거절' ? '거절' : '취소') + '돼요';
+    setTimeout(() => { if (b.isConnected && b.dataset.armed === '1') { b.dataset.armed = ''; b.textContent = label; } }, 4000);
+    return;
+  }
   const card = b.closest('.card');
   card.querySelectorAll('button').forEach((x) => (x.disabled = true));
   try {
@@ -455,7 +602,7 @@ document.getElementById('list').addEventListener('click', async (e) => {
   }
 });
 
-document.getElementById('refresh').addEventListener('click', () => { load(); loadStats(); });
+document.getElementById('refresh').addEventListener('click', () => { load(); loadStats(); loadBlocks(); });
 document.getElementById('logout').addEventListener('click', async () => {
   await fetch('/api/login', { method: 'DELETE' });
   location.reload();
@@ -463,7 +610,7 @@ document.getElementById('logout').addEventListener('click', async () => {
 // New bookings show up on their own: a quiet check every two minutes while
 // the page is open and visible.
 setInterval(() => { if (document.visibilityState === 'visible') { load(true); loadStats(); } }, 120000);
-Promise.all([load(), loadStats()]).then(() => document.body.classList.add('ready'));
+Promise.all([load(), loadStats(), loadBlocks()]).then(() => document.body.classList.add('ready'));
 </script>
 </body>
 </html>

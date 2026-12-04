@@ -257,3 +257,19 @@ test('installs are counted once each and shown to the admin only',async t=>{
  assert.deepEqual(stats.body.installs,{total:2,ios:1,android:1,today:2,last7Days:2});
  assert.equal(stats.body.accounts,0);assert.equal(stats.body.bookings,0);
 });
+test('teacher can block times: learners see them taken, cannot book them, and unblocking frees them',async t=>{
+ const token='t'.repeat(40);const f=await fixture(t,{adminToken:token});const a=await f.user('learner_c');
+ const start=Math.ceil((Date.now()+3*86400000)/1800000)*1800000;const end=start+2*3600000;
+ assert.equal((await f.call('/api/admin/blocks',{method:'POST',body:{startsAt:start,endsAt:end}})).status,401);
+ assert.equal((await f.call('/api/admin/blocks',{method:'POST',token,body:{startsAt:end,endsAt:start}})).status,400);
+ assert.equal((await f.call('/api/admin/blocks',{method:'POST',token,body:{startsAt:start+60000,endsAt:end}})).status,400);
+ const made=await f.call('/api/admin/blocks',{method:'POST',token,body:{startsAt:start,endsAt:end,note:'concert'}});assert.equal(made.status,201);assert.equal(made.body.overlapping,0);
+ const list=await f.call('/api/admin/blocks',{token});assert.equal(list.body.blocks.length,1);assert.equal(list.body.blocks[0].note,'concert');
+ const taken=(await f.call('/api/tutoring/taken',{token:a.token})).body.taken;assert.deepEqual(taken,[{startsAt:start,minutes:120}]);
+ const book=(id,at)=>f.call('/api/tutoring/bookings',{method:'POST',token:a.token,body:{id,startsAt:new Date(at).toISOString(),minutes:30,focus:'tone',contact:'c@example.org'}});
+ assert.equal((await book('blockedaaaa1',start+3600000)).status,409);
+ assert.equal((await book('blockedaaaa2',end)).status,201);
+ assert.equal((await f.call('/api/admin/blocks/'+made.body.id,{method:'DELETE',token})).status,200);
+ assert.equal((await f.call('/api/admin/blocks/'+made.body.id,{method:'DELETE',token})).status,404);
+ assert.equal((await book('blockedaaaa3',start+3600000)).status,201);
+});

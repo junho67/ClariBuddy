@@ -1,4 +1,4 @@
-import { timingSafeEqual, createHash } from 'node:crypto';
+import { timingSafeEqual, createHash, randomBytes } from 'node:crypto';
 import { installStats } from './installs.mjs';
 
 /**
@@ -44,6 +44,14 @@ export function ensureTutoringTables(db) {
   // Video call or in person, and the school whose code covered the lesson.
   if (!columns.has('format')) db.exec("ALTER TABLE lesson_bookings ADD COLUMN format TEXT NOT NULL DEFAULT 'video'");
   if (!columns.has('school')) db.exec("ALTER TABLE lesson_bookings ADD COLUMN school TEXT");
+  // Times the teacher has blocked off on the dashboard: no lesson can be booked in them.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS lesson_blocks (
+      id TEXT PRIMARY KEY, starts_at INTEGER NOT NULL, ends_at INTEGER NOT NULL,
+      note TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS lesson_blocks_end ON lesson_blocks(ends_at);
+  `);
   // The fee in won, fixed when the lesson was requested. 0 = free or no price set.
   if (!columns.has('amount')) db.exec('ALTER TABLE lesson_bookings ADD COLUMN amount INTEGER NOT NULL DEFAULT 0');
 }
@@ -64,7 +72,8 @@ function payee(config) {
 function clashes(db, id, start, minutes) {
   const end = start + minutes * 60000;
   const rows = db.prepare(`SELECT starts_at,minutes FROM lesson_bookings WHERE id<>? AND status NOT IN ${FREED} AND starts_at<? AND starts_at>?`).all(id, end, start - 3600000);
-  return rows.some((r) => r.starts_at + r.minutes * 60000 > start);
+  if (rows.some((r) => r.starts_at + r.minutes * 60000 > start)) return true;
+  return !!db.prepare('SELECT 1 FROM lesson_blocks WHERE starts_at<? AND ends_at>? LIMIT 1').get(end, start);
 }
 
 export async function handleTutoring({ req, res, pathname, session, db, config, bodyOf, json, fail, rate }) {
@@ -87,7 +96,9 @@ export async function handleTutoring({ req, res, pathname, session, db, config, 
     // Start times that are already spoken for, so the app can grey them out. No names.
     const now = Date.now();
     const rows = db.prepare(`SELECT starts_at AS startsAt,minutes FROM lesson_bookings WHERE status NOT IN ${FREED} AND starts_at>? AND starts_at<? ORDER BY starts_at`).all(now - 3600000, now + 45 * 86400000);
-    json(res, 200, { taken: rows, prices: lessonPrices(config), currency: 'KRW' });
+    // Blocked-off times look the same to learners as booked ones.
+    const blocks = db.prepare('SELECT starts_at AS startsAt,(ends_at-starts_at)/60000 AS minutes FROM lesson_blocks WHERE ends_at>? AND starts_at<? ORDER BY starts_at').all(now, now + 45 * 86400000);
+    json(res, 200, { taken: [...rows, ...blocks].sort((a, b) => a.startsAt - b.startsAt), prices: lessonPrices(config), currency: 'KRW' });
     return true;
   }
   if (req.method === 'POST' && pathname === '/api/tutoring/bookings') {
@@ -167,6 +178,35 @@ export async function handleAdmin({ req, res, pathname, db, config, bodyOf, json
   }
   if (req.method === 'GET' && pathname === '/api/admin/stats') {
     json(res, 200, installStats(db));
+    return true;
+  }
+  if (req.method === 'GET' && pathname === '/api/admin/blocks') {
+    const blocks = db
+      .prepare('SELECT id,starts_at AS startsAt,ends_at AS endsAt,note,created_at AS createdAt FROM lesson_blocks WHERE ends_at>? ORDER BY starts_at LIMIT 500')
+      .all(Date.now() - 86400000);
+    json(res, 200, { blocks });
+    return true;
+  }
+  if (req.method === 'POST' && pathname === '/api/admin/blocks') {
+    const b = await bodyOf(req, 2048);
+    const start = Number(b.startsAt);
+    const end = Number(b.endsAt);
+    if (!Number.isInteger(start) || !Number.isInteger(end) || start % SLOT_MS !== 0 || end % SLOT_MS !== 0) fail(400, 'Block on the hour or half hour.');
+    if (end <= start) fail(400, 'The end must be after the start.');
+    if (end - start > 31 * 86400000) fail(400, 'Block at most 31 days at a time.');
+    if (end < Date.now() || start > Date.now() + 366 * 86400000) fail(400, 'Block a time within the next year.');
+    const id = randomBytes(10).toString('hex');
+    db.prepare('INSERT INTO lesson_blocks(id,starts_at,ends_at,note,created_at) VALUES (?,?,?,?,?)').run(id, start, end, clean(b.note).slice(0, 120), Date.now());
+    // Lessons already in that time stay as they are; the teacher decides about them.
+    const overlapping = db.prepare(`SELECT COUNT(*) AS n FROM lesson_bookings WHERE status NOT IN ${FREED} AND starts_at<? AND starts_at+minutes*60000>?`).get(end, start).n;
+    json(res, 201, { id, startsAt: start, endsAt: end, overlapping });
+    return true;
+  }
+  const blockId = /^\/api\/admin\/blocks\/([a-f0-9]{20})$/.exec(pathname);
+  if (req.method === 'DELETE' && blockId) {
+    const gone = db.prepare('DELETE FROM lesson_blocks WHERE id=?').run(blockId[1]).changes;
+    if (!gone) fail(404, 'Block not found.');
+    json(res, 200, { id: blockId[1], deleted: true });
     return true;
   }
   const m = /^\/api\/admin\/bookings\/([a-z0-9]{8,40})$/.exec(pathname);
