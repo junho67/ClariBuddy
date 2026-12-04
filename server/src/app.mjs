@@ -10,6 +10,7 @@ import { legalPage, legalData, POLICY_VERSION } from './legal.mjs';
 import { handleAccountAuth } from './accounts.mjs';
 import { eraseIdentity, handlePrivacy } from './privacy.mjs';
 import { deletionPage } from './deletion.mjs';
+import { ensureAdminTables } from './adminUsers.mjs';
 import { ensureTutoringTables, ensureAdminAccount, handleTutoring, handleAdmin } from './tutoring.mjs';
 import { ensureInstallsTable, handleInstalls } from './installs.mjs';
 
@@ -40,6 +41,7 @@ export async function createApplication(config, overrides = {}) {
   const db = openStore(config.dbPath);
   ensureTutoringTables(db);
   ensureInstallsTable(db);
+  ensureAdminTables(db);
   await ensureAdminAccount(db, config);
   const reader = overrides.reader ?? readScore;
   // Constant dummy hash makes missing-account login take the password-hash path too.
@@ -114,7 +116,7 @@ export async function createApplication(config, overrides = {}) {
         res.once('close', () => source.destroy());
         source.pipe(res); return;
       }
-      if (await handleAdmin({ req, res, pathname, db, config, bodyOf, json, fail, rate, ip })) return;
+      if (await handleAdmin({ req, res, pathname, url: new URL(req.url ?? '/', 'http://local'), db, config, bodyOf, json, fail, rate, ip, presence })) return;
       if (await handleInstalls({ req, res, pathname, db, bodyOf, json, fail, rate, ip })) return;
       const raw = req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : '';
       const session = sessionFor(db, raw);

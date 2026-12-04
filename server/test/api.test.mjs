@@ -291,3 +291,49 @@ test('admin account: created from server settings, logs in normally, and only it
  assert.equal((await login('admin','a-new-password')).status,200);
  assert.equal(f.db.prepare("SELECT count(*) AS n FROM users WHERE username='admin'").get().n,1);
 });
+test('admin account management: list, details, temporary password, sign-out, suspend, delete, support replies, reports and the log',async t=>{
+ const f=await fixture(t,{adminToken:'',adminUser:'admin',adminPassword:'pw-for-test'});
+ const adm=(await f.call('/api/auth/login',{method:'POST',body:{username:'admin',password:'pw-for-test'}})).body.token;
+ const a=await f.user('learner_d');const b=await f.user('learner_e');
+ // Only the admin.
+ assert.equal((await f.call('/api/admin/users',{token:a.token})).status,401);
+ const list=await f.call('/api/admin/users?q=learner',{token:adm});assert.equal(list.status,200);assert.equal(list.body.total,2);
+ assert.equal((await f.call('/api/admin/users?q=%25',{token:adm})).body.total,0);
+ const detail=await f.call('/api/admin/users/'+a.profileId,{token:adm});assert.equal(detail.status,200);assert.equal(detail.body.user.username,'learner_d');
+ // Temporary password: old password and sessions stop working, the new one logs in.
+ const temp=await f.call('/api/admin/users/'+a.profileId+'/password',{method:'POST',token:adm});assert.equal(temp.status,200);
+ assert.equal((await f.call('/api/auth/me',{token:a.token})).status,401);
+ assert.equal((await f.call('/api/auth/login',{method:'POST',body:{username:'learner_d',password:'test-password-123'}})).status,401);
+ const back=await f.call('/api/auth/login',{method:'POST',body:{username:'learner_d',password:temp.body.password}});assert.equal(back.status,200);
+ // Sign out everywhere.
+ assert.equal((await f.call('/api/admin/users/'+a.profileId+'/signout',{method:'POST',token:adm})).body.ended,1);
+ assert.equal((await f.call('/api/auth/me',{token:back.body.token})).status,401);
+ // Suspend and lift.
+ assert.equal((await f.call('/api/admin/users/'+b.profileId+'/suspend',{method:'POST',token:adm,body:{suspended:true}})).status,200);
+ assert.equal((await f.call('/api/auth/me',{token:b.token})).status,401);
+ const blogin=await f.call('/api/auth/login',{method:'POST',body:{username:'learner_e',password:'test-password-123'}});assert.equal(blogin.body.restricted,true);
+ assert.equal((await f.call('/api/tutoring/taken',{token:blogin.body.token})).status,403);
+ assert.equal((await f.call('/api/admin/users/'+b.profileId+'/suspend',{method:'POST',token:adm,body:{suspended:false}})).status,200);
+ assert.equal((await f.call('/api/tutoring/taken',{token:blogin.body.token})).status,200);
+ // The admin account itself can't be changed here.
+ const adminId=f.db.prepare("SELECT id FROM users WHERE username='admin'").get().id;
+ assert.equal((await f.call('/api/admin/users/'+adminId+'/password',{method:'POST',token:adm})).status,409);
+ // Support: a learner writes, the admin replies, the learner reads it.
+ assert.equal((await f.call('/api/support',{method:'POST',token:blogin.body.token,body:{category:'account',message:'I cannot find my scores.',privacyVersion:POLICY_VERSION}})).status,201);
+ const open=await f.call('/api/admin/tickets',{token:adm});assert.equal(open.body.tickets.length,1);assert.equal(open.body.tickets[0].account,'learner_e');
+ assert.equal((await f.call('/api/admin/tickets/'+open.body.tickets[0].id,{method:'POST',token:adm,body:{response:''}})).status,400);
+ assert.equal((await f.call('/api/admin/tickets/'+open.body.tickets[0].id,{method:'POST',token:adm,body:{response:'Log in again and they come back.'}})).status,200);
+ assert.equal((await f.call('/api/support',{token:blogin.body.token})).body.tickets[0].response,'Log in again and they come back.');
+ assert.equal((await f.call('/api/admin/tickets',{token:adm})).body.tickets.length,0);
+ // Reports: reviewed.
+ assert.equal((await f.call('/api/room/report',{method:'POST',token:blogin.body.token,body:{target:a.profileId,reason:'spam'}})).status,201);
+ const reps=await f.call('/api/admin/reports',{token:adm});assert.equal(reps.body.reports[0].targetName,'learner_d');assert.equal(reps.body.reports[0].reviewed,false);
+ assert.equal((await f.call('/api/admin/reports/'+reps.body.reports[0].id,{method:'POST',token:adm})).status,200);
+ assert.equal((await f.call('/api/admin/stats',{token:adm})).body.newReports,0);
+ // Delete: needs the account ID typed.
+ assert.equal((await f.call('/api/admin/users/'+a.profileId,{method:'DELETE',token:adm,body:{confirm:'learner_e'}})).status,400);
+ assert.equal((await f.call('/api/admin/users/'+a.profileId,{method:'DELETE',token:adm,body:{confirm:'learner_d'}})).status,200);
+ assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM users WHERE id=?').get(a.profileId).n,0);
+ const actions=(await f.call('/api/admin/log',{token:adm})).body.entries.map(e=>e.action);
+ for(const x of ['password','signout','suspend','unsuspend','reply','review','delete'])assert.ok(actions.includes(x),x);
+});

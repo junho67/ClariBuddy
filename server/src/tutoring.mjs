@@ -2,6 +2,7 @@ import { timingSafeEqual, createHash, randomBytes, randomUUID } from 'node:crypt
 import { checkPassword, digest, hashPassword, recoveryCode, sessionFor, validPassword, validUsername } from './auth.mjs';
 import { POLICY_VERSION } from './legal.mjs';
 import { installStats } from './installs.mjs';
+import { attentionCounts, handleAdminUsers } from './adminUsers.mjs';
 
 /**
  * 1:1 lesson bookings.
@@ -197,7 +198,7 @@ export async function ensureAdminAccount(db, config) {
  * scripts/lessons.mjs). Checked before any other session handling. Returns
  * false for every other path.
  */
-export async function handleAdmin({ req, res, pathname, db, config, bodyOf, json, fail, rate, ip }) {
+export async function handleAdmin({ req, res, pathname, url, db, config, bodyOf, json, fail, rate, ip, presence }) {
   if (!pathname.startsWith('/api/admin/')) return false;
   if (!config.adminToken && !config.adminUser) fail(404, 'Not found.');
   const raw = req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : '';
@@ -218,7 +219,7 @@ export async function handleAdmin({ req, res, pathname, db, config, bodyOf, json
     return true;
   }
   if (req.method === 'GET' && pathname === '/api/admin/stats') {
-    json(res, 200, installStats(db));
+    json(res, 200, { ...installStats(db), ...attentionCounts(db) });
     return true;
   }
   if (req.method === 'GET' && pathname === '/api/admin/blocks') {
@@ -250,6 +251,7 @@ export async function handleAdmin({ req, res, pathname, db, config, bodyOf, json
     json(res, 200, { id: blockId[1], deleted: true });
     return true;
   }
+  if (await handleAdminUsers({ req, res, pathname, url, db, config, bodyOf, json, fail, presence })) return true;
   const m = /^\/api\/admin\/bookings\/([a-z0-9]{8,40})$/.exec(pathname);
   if (req.method === 'POST' && m) {
     const b = await bodyOf(req, 1024);

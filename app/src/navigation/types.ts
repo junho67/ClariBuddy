@@ -44,6 +44,8 @@ export type RootStackParamList = {
   AccountManage: undefined;
   /** The teacher's sign-in and lesson admin (requests, blocked times, installs). */
   Admin: undefined;
+  /** One account, opened from the admin's account list. */
+  AdminUser: { id: string };
   /** `onboarding`: the last step of first-run setup, where "Not now" goes on to Home. */
   Account: { mode?: 'signin' | 'signup' | 'recover'; onboarding?: boolean } | undefined;
   /** Live room of everyone practicing right now. */

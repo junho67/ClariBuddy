@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useNavigation } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/types';
 import { PlainText as Text, TextInput } from '../components/ui/Text';
@@ -20,7 +21,9 @@ import {
   type AdminStats,
 } from '../online/admin';
 import { signOut, useAccount } from '../online/account';
-import { colors, radius, space, DISPLAY } from '../theme/theme';
+import { colors, space } from '../theme/theme';
+import { Accounts, ActivityLog, Reports, Tickets } from './admin/sections';
+import { blockLabel, Chip, clock, ConfirmButton, dayStartKST, kstParts, longDate, pad, relative, Row, shortDate, styles, weekday } from './admin/kit';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Admin'>;
 
@@ -48,7 +51,7 @@ export function AdminScreen({ navigation }: Props) {
     <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <View style={{ paddingTop: insets.top + space(2), paddingHorizontal: space(5) }}>
         <ScreenHeader
-          title="레슨 관리"
+          title="관리자"
           onBack={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Home', { level: 'beginner' }))}
           right={
             account.admin ? (
@@ -93,7 +96,10 @@ function bucket(b: AdminBooking): Exclude<Tab, 'blocks'> {
   return 'rejected';
 }
 
+type Section = 'lessons' | 'accounts' | 'tickets' | 'reports' | 'log';
+
 function Dashboard({ onSignedOut, bottom }: { onSignedOut: () => void; bottom: number }) {
+  const [section, setSection] = useState<Section>('lessons');
   const [tab, setTab] = useState<Tab>('pending');
   const [bookings, setBookings] = useState<AdminBooking[] | null>(null);
   const [blocks, setBlocks] = useState<AdminBlock[]>([]);
@@ -125,6 +131,9 @@ function Dashboard({ onSignedOut, bottom }: { onSignedOut: () => void; bottom: n
   useEffect(() => {
     void load();
   }, [load]);
+  // Back from an account: its replies, suspensions and deletions change the counts.
+  const nav = useNavigation();
+  useEffect(() => nav.addListener('focus', () => void load()), [nav, load]);
 
   const say = (text: string) => {
     setNotice(text);
@@ -169,6 +178,43 @@ function Dashboard({ onSignedOut, bottom }: { onSignedOut: () => void; bottom: n
         </View>
       )}
 
+      {stats && (stats.openTickets > 0 || stats.newReports > 0) && (
+        <Pressable accessibilityRole="button" onPress={() => setSection(stats.openTickets > 0 ? 'tickets' : 'reports')} style={[styles.card, { borderColor: colors.accent, paddingVertical: space(3) }]}>
+          <Text style={styles.label}>
+            확인할 것: {[stats.openTickets > 0 && `답장 대기 문의 ${stats.openTickets}개`, stats.newReports > 0 && `새 신고 ${stats.newReports}개`].filter(Boolean).join(' · ')}
+          </Text>
+        </Pressable>
+      )}
+
+      <View style={[styles.tabsRow, { flexWrap: 'wrap' }]}>
+        {(
+          [
+            ['lessons', '레슨'],
+            ['accounts', `계정 ${stats?.accounts ?? ''}`],
+            ['tickets', `문의${stats?.openTickets ? ` ${stats.openTickets}` : ''}`],
+            ['reports', `신고${stats?.newReports ? ` ${stats.newReports}` : ''}`],
+            ['log', '기록'],
+          ] as [Section, string][]
+        ).map(([id, label]) => (
+          <Pressable key={id} accessibilityRole="tab" accessibilityState={{ selected: section === id }} onPress={() => setSection(id)} style={[styles.sectionTab, section === id && styles.sectionTabOn]}>
+            <Text style={[styles.sectionTabText, section === id && styles.sectionTabTextOn]}>{label.trim()}</Text>
+          </Pressable>
+        ))}
+      </View>
+
+      {error && (
+        <Pressable onPress={() => void load()} accessibilityRole="button">
+          <Text style={styles.error}>{error} 눌러서 다시 시도</Text>
+        </Pressable>
+      )}
+      {notice && <Text style={styles.notice}>{notice}</Text>}
+
+      {section === 'accounts' && <Accounts onError={fail} />}
+      {section === 'tickets' && <Tickets onError={fail} say={say} onChanged={() => void load()} />}
+      {section === 'reports' && <Reports onError={fail} say={say} onChanged={() => void load()} />}
+      {section === 'log' && <ActivityLog onError={fail} />}
+
+      {section === 'lessons' && (<>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs}>
         {TABS.map((t) => (
           <Pressable
@@ -185,13 +231,6 @@ function Dashboard({ onSignedOut, bottom }: { onSignedOut: () => void; bottom: n
         ))}
       </ScrollView>
 
-      {error && (
-        <Pressable onPress={() => void load()} accessibilityRole="button">
-          <Text style={styles.error}>{error} 눌러서 다시 시도</Text>
-        </Pressable>
-      )}
-      {notice && <Text style={styles.notice}>{notice}</Text>}
-
       {bookings === null && !error ? (
         <ActivityIndicator color={colors.accent} style={{ marginTop: space(6) }} />
       ) : tab === 'blocks' ? (
@@ -203,6 +242,7 @@ function Dashboard({ onSignedOut, bottom }: { onSignedOut: () => void; bottom: n
       ) : (
         shown.map((b) => <BookingCard key={b.id} b={b} onChange={(s) => void change(b, s)} />)
       )}
+      </>)}
     </ScrollView>
   );
 }
@@ -216,31 +256,6 @@ function Stat({ label, value, sub, accent }: { label: string; value: number; sub
         {sub}
       </Text>
     </View>
-  );
-}
-
-/** A button that needs a second tap within 4 seconds, for cancelling and turning down. */
-function ConfirmButton({ label, armedLabel, onConfirm }: { label: string; armedLabel: string; onConfirm: () => void }) {
-  const [armed, setArmed] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => {
-    if (timer.current) clearTimeout(timer.current);
-  }, []);
-  return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={() => {
-        if (armed) {
-          setArmed(false);
-          return onConfirm();
-        }
-        setArmed(true);
-        timer.current = setTimeout(() => setArmed(false), 4000);
-      }}
-      style={[styles.action, styles.actionDanger, armed && styles.actionDangerArmed]}
-    >
-      <Text style={[styles.actionText, { color: colors.danger }]}>{armed ? armedLabel : label}</Text>
-    </Pressable>
   );
 }
 
@@ -291,20 +306,6 @@ function BookingCard({ b, onChange }: { b: AdminBooking; onChange: (s: 'confirme
     </View>
   );
 }
-
-const Chip = ({ text }: { text: string }) => (
-  <View style={styles.chip}>
-    <Text style={styles.chipText}>{text}</Text>
-  </View>
-);
-const Row = ({ k, v }: { k: string; v: string }) => (
-  <View style={styles.row}>
-    <Text style={styles.rowKey}>{k}</Text>
-    <Text style={styles.rowVal} selectable>
-      {v}
-    </Text>
-  </View>
-);
 
 // ---------------------------------------------------------------------------
 // Blocked times
@@ -435,121 +436,3 @@ function HourPicker({ value, options, onPick }: { value: number; options: number
   );
 }
 
-// ---------------------------------------------------------------------------
-// Korean time, without relying on Intl time zones (not in every engine).
-// ---------------------------------------------------------------------------
-
-const KST = 9 * 3600000;
-const pad = (n: number) => String(n).padStart(2, '0');
-const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
-function kstParts(ms: number) {
-  const d = new Date(ms + KST);
-  return { month: d.getUTCMonth() + 1, day: d.getUTCDate(), wd: d.getUTCDay(), h: d.getUTCHours(), m: d.getUTCMinutes() };
-}
-/** Midnight Korean time, `offset` days from today. */
-function dayStartKST(offset: number) {
-  return Math.floor((Date.now() + KST) / 86400000) * 86400000 - KST + offset * 86400000;
-}
-const weekday = (ms: number) => WEEK[kstParts(ms).wd];
-const shortDate = (ms: number) => {
-  const p = kstParts(ms);
-  return `${p.month}/${p.day}(${WEEK[p.wd]})`;
-};
-const longDate = (ms: number) => {
-  const p = kstParts(ms);
-  return `${p.month}월 ${p.day}일 (${WEEK[p.wd]})`;
-};
-const clock = (ms: number) => {
-  const p = kstParts(ms);
-  const h12 = p.h % 12 === 0 ? 12 : p.h % 12;
-  return `${p.h < 12 ? '오전' : '오후'} ${h12}:${pad(p.m)}`;
-};
-function relative(ms: number) {
-  const d = ms - Date.now();
-  const abs = Math.abs(d);
-  const h = Math.round(abs / 3600000);
-  const text = abs < 3600000 ? `${Math.max(1, Math.round(abs / 60000))}분` : h < 48 ? `${h}시간` : `${Math.round(abs / 86400000)}일`;
-  return d > 0 ? `${text} 후` : `${text} 전`;
-}
-function blockLabel(k: AdminBlock) {
-  const whole = (k.startsAt + KST) % 86400000 === 0 && (k.endsAt - k.startsAt) % 86400000 === 0;
-  if (whole) {
-    const days = (k.endsAt - k.startsAt) / 86400000;
-    return days === 1 ? `${longDate(k.startsAt)} 하루 종일` : `${longDate(k.startsAt)} – ${longDate(k.endsAt - 1)} 종일`;
-  }
-  const sameDay = Math.floor((k.startsAt + KST) / 86400000) === Math.floor((k.endsAt - 1 + KST) / 86400000);
-  return sameDay ? `${longDate(k.startsAt)} ${clock(k.startsAt)} – ${clock(k.endsAt)}` : `${longDate(k.startsAt)} ${clock(k.startsAt)} – ${longDate(k.endsAt)} ${clock(k.endsAt)}`;
-}
-
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bg },
-  content: { paddingHorizontal: space(5), paddingTop: space(4), gap: space(4) },
-  lead: { fontSize: 15, lineHeight: 22, color: colors.textMid },
-  field: { gap: space(2) },
-  label: { fontSize: 14, fontWeight: '700', color: colors.textHi },
-  small: { fontSize: 13, lineHeight: 19, color: colors.textMid },
-  input: {
-    height: 52,
-    paddingHorizontal: space(4),
-    borderRadius: radius.lg,
-    borderWidth: 2,
-    borderColor: colors.cardTop,
-    color: colors.textHi,
-    backgroundColor: colors.card,
-    fontSize: 16,
-  },
-  error: { fontSize: 14, lineHeight: 20, fontWeight: '700', color: colors.danger },
-  notice: { fontSize: 14, lineHeight: 20, fontWeight: '700', color: colors.success },
-  empty: { textAlign: 'center', fontSize: 15, color: colors.textMid, paddingVertical: space(8) },
-  headerBtn: { minHeight: 36, paddingHorizontal: space(3), borderRadius: 18, backgroundColor: colors.cardHi, justifyContent: 'center' },
-  headerBtnText: { fontSize: 13, fontWeight: '700', color: colors.textMid },
-
-  statsRow: { flexDirection: 'row', gap: space(2) },
-  stat: { flex: 1, padding: space(3), borderRadius: radius.lg, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line, gap: 2 },
-  statLabel: { fontSize: 12, fontWeight: '700', color: colors.textMid },
-  statValue: { fontFamily: DISPLAY, fontSize: 28, lineHeight: 34, fontWeight: '800', color: colors.textHi },
-  statSub: { fontSize: 11, color: colors.textLow },
-
-  tabs: { gap: space(2) },
-  tab: { minHeight: 40, paddingHorizontal: space(4), borderRadius: 20, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line, justifyContent: 'center' },
-  tabOn: { backgroundColor: colors.accent, borderColor: colors.accent },
-  tabText: { fontSize: 14, fontWeight: '700', color: colors.textMid },
-  tabTextOn: { color: colors.onAccent },
-
-  card: { padding: space(4), borderRadius: radius.xl, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line, gap: space(3) },
-  cardTitle: { fontFamily: DISPLAY, fontSize: 20, fontWeight: '800', color: colors.textHi },
-  cardTop: { flexDirection: 'row', alignItems: 'flex-start', gap: space(3) },
-  when: { fontSize: 17, fontWeight: '800', color: colors.textHi },
-  time: { fontSize: 14, color: colors.textMid, marginTop: 2 },
-  badge: { paddingHorizontal: space(3), paddingVertical: 4, borderRadius: 12, backgroundColor: colors.cardHi },
-  badgeWait: { backgroundColor: colors.accentSoft },
-  badgeOk: { backgroundColor: colors.successSoft },
-  badgeOff: { backgroundColor: colors.dangerSoft },
-  badgeText: { fontSize: 12, fontWeight: '800', color: colors.textHi },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space(2) },
-  chip: { paddingHorizontal: space(3), paddingVertical: 4, borderRadius: 10, backgroundColor: colors.cardHi },
-  chipText: { fontSize: 13, fontWeight: '700', color: colors.textHi },
-  row: { flexDirection: 'row', gap: space(3) },
-  rowKey: { width: 52, fontSize: 13, color: colors.textLow },
-  rowVal: { flex: 1, fontSize: 14, lineHeight: 20, color: colors.textHi },
-  actions: { flexDirection: 'row', gap: space(2), marginTop: space(1) },
-  action: { flex: 1, minHeight: 46, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.cardHi, paddingHorizontal: space(2) },
-  actionGo: { backgroundColor: colors.accent },
-  actionDanger: { backgroundColor: colors.dangerSoft, borderWidth: 1, borderColor: colors.dangerSoft },
-  actionDangerArmed: { borderColor: colors.danger },
-  actionText: { fontSize: 14, fontWeight: '800', color: colors.textHi, textAlign: 'center' },
-
-  day: { width: 52, height: 60, borderRadius: radius.lg, backgroundColor: colors.cardHi, alignItems: 'center', justifyContent: 'center' },
-  dayOn: { backgroundColor: colors.accent },
-  dayTop: { fontSize: 12, fontWeight: '700', color: colors.textMid },
-  dayNum: { fontSize: 18, fontWeight: '800', color: colors.textHi },
-  dayTextOn: { color: colors.onAccent },
-  hour: { width: 62, height: 40, borderRadius: radius.md, backgroundColor: colors.cardHi, alignItems: 'center', justifyContent: 'center' },
-  hourText: { fontSize: 14, fontWeight: '700', color: colors.textHi },
-  check: { flexDirection: 'row', alignItems: 'center', gap: space(3), minHeight: 40 },
-  box: { width: 24, height: 24, borderRadius: 7, borderWidth: 2, borderColor: colors.textLow, alignItems: 'center', justifyContent: 'center' },
-  boxOn: { backgroundColor: colors.accent, borderColor: colors.accent },
-  checkText: { fontSize: 15, fontWeight: '700', color: colors.textHi },
-  blockRow: { flexDirection: 'row', alignItems: 'center' },
-  unblock: { flex: 0, flexShrink: 0, minWidth: 92, paddingHorizontal: space(4) },
-});

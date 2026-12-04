@@ -222,7 +222,7 @@ export const ko: Record<string, string> = {
   'Create account': '계정 만들기',
   'Reset password': '비밀번호 재설정',
   'Log in': '로그인',
-  'Lesson admin': '레슨 관리',
+  'Admin': '관리자',
   'CLAIM PLUS': 'PLUS 받기',
   'Plus is yours': 'Plus를 받았어요',
   'Plus is yours. It is free for now, and nothing is charged.': 'Plus를 받았어요. 지금은 무료이고, 결제되는 건 없어요.',
