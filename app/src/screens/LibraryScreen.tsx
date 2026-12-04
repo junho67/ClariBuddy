@@ -12,7 +12,7 @@ import { Icon } from '../components/ui/Icon';
 import { SongCover, songCoverIconPath } from '../components/ui/SongCover';
 import { Bookshelf3D, type ShelfBook } from '../components/Bookshelf3D';
 import { PIECES, STAGES, stepKey, medalFor } from '../data/repertoire';
-import { hasPlus, PLUS_FOR_SALE, PLUS_FREE, useBilling } from '../billing/billing';
+import { hasPlus, PLUS_OFFERED, useBilling } from '../billing/billing';
 import { useFrameSize } from '../hooks/useFrameSize';
 import { useT } from '../i18n';
 import { TabBack } from '../navigation/TabBack';
@@ -43,7 +43,7 @@ type Filter = 'all' | 'new' | TuneKind;
 /** Why a tune can't be played yet, if it can't. */
 export function tuneLock(tune: Tune, level: ExperienceLevel | null, plus: boolean): 'plus' | 'level' | null {
   if (tierIndex(tune.tier) > tierIndex(level)) return 'level';
-  if (tune.premium && !plus && PLUS_FOR_SALE) return 'plus';
+  if (tune.premium && !plus && PLUS_OFFERED) return 'plus';
   return null;
 }
 
@@ -98,7 +98,7 @@ export function LibraryScreen() {
     };
     pairs(free, 'f');
     // Plus scores are left out while Plus can be neither bought nor had free.
-    if (paid.length && (PLUS_FOR_SALE || PLUS_FREE)) {
+    if (paid.length && PLUS_OFFERED) {
       if (!plus) out.push({ key: 'band', kind: 'band', count: paid.length });
       pairs(paid, 'p');
     }

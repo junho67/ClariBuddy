@@ -86,7 +86,7 @@ export function SettingsPanel({ state, onChanged }: { state: LocalState; onChang
           <LinkRow
             icon="crown"
             label="ClariBuddy Plus"
-            value={PLUS_FREE ? t('Free') : billing.school ? billing.school.school : plus ? t('Active') : t('700 more scores')}
+            value={PLUS_FREE && !plus ? t('Free') : billing.school ? billing.school.school : plus ? t('Active') : t('700 more scores')}
             onPress={() => nav.navigate('Paywall', { from: 'settings' })}
           />
         )}

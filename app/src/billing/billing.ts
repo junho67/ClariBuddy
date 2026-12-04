@@ -55,6 +55,12 @@ export const PLUS_FOR_SALE = BILLING_MODE === 'test';
  */
 export const PLUS_FREE = true;
 
+/**
+ * Whether Plus is offered at all: on sale, or free to claim. When it is,
+ * Plus scores stay locked until the learner has Plus.
+ */
+export const PLUS_OFFERED = PLUS_FOR_SALE || PLUS_FREE;
+
 export type PayBrand = 'visa' | 'mastercard' | 'amex' | 'paypal';
 
 export interface PayMethod {
@@ -164,9 +170,8 @@ export interface BillingState {
   /** A redeemed school code: Plus and lessons are free while it is here. */
   school: SchoolPass | null;
   /**
-   * When the learner tapped "Claim Plus" while Plus is free. Plus is open
-   * either way; this only decides whether the Plus screen still offers the
-   * claim, and whether the Home chip shows a check.
+   * When the learner tapped "Claim Plus" while Plus is free. Until then the
+   * Plus scores are locked, like any Plus the learner does not have.
    */
   plusClaimedAt?: string;
 }
@@ -217,18 +222,19 @@ export function useBilling(): BillingState & { ready: boolean } {
   return { ...current, ready: loaded };
 }
 
-/** Whether Plus is active right now, paid for or through a school code. */
-export function hasPlus(state: Pick<BillingState, 'plus' | 'school'>): boolean {
-  if (PLUS_FREE || state.school) return true;
+/** Whether Plus is active right now: claimed while free, paid for, or through a school code. */
+export function hasPlus(state: Pick<BillingState, 'plus' | 'school' | 'plusClaimedAt'>): boolean {
+  if (state.school) return true;
+  if (PLUS_FREE) return !!state.plusClaimedAt;
   return !!state.plus && new Date(state.plus.renewsAt).getTime() > Date.now();
 }
 
 /**
  * Whether this tune needs Plus that the learner does not have. Never while
- * Plus is not for sale: there would be no way to get it.
+ * Plus is not offered: there would be no way to get it.
  */
-export function needsPlus(tune: Pick<Tune, 'premium'>, state: Pick<BillingState, 'plus' | 'school'>): boolean {
-  return PLUS_FOR_SALE && tune.premium && !hasPlus(state);
+export function needsPlus(tune: Pick<Tune, 'premium'>, state: Pick<BillingState, 'plus' | 'school' | 'plusClaimedAt'>): boolean {
+  return PLUS_OFFERED && tune.premium && !hasPlus(state);
 }
 
 /** Records that this learner claimed the free Plus. */
