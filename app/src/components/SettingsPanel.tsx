@@ -120,7 +120,7 @@ export function SettingsPanel({ state, onChanged }: { state: LocalState; onChang
         )}
         <LinkRow icon="shield" label={t('Backups and deletion')} onPress={() => nav.navigate('AccountManage')} />
         {accountNote && <Text style={styles.note}>{accountNote}</Text>}
-        <LinkRow icon="gear" label={t('Admin sign-in')} onPress={() => nav.navigate('Admin')} />
+        {account.admin && <LinkRow icon="gear" label={t('Lesson admin')} onPress={() => nav.navigate('Admin')} />}
       </Group>
 
       <Group title={t('Practice')}>

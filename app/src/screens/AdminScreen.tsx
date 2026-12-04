@@ -9,9 +9,6 @@ import { PrimaryButton } from '../components/ui/PrimaryButton';
 import { Icon } from '../components/ui/Icon';
 import { ApiError } from '../online/client';
 import {
-  adminLogin,
-  adminLogout,
-  adminSignedIn,
   addBlock,
   getBlocks,
   getBookings,
@@ -22,126 +19,55 @@ import {
   type AdminBooking,
   type AdminStats,
 } from '../online/admin';
+import { signOut, useAccount } from '../online/account';
 import { colors, radius, space, DISPLAY } from '../theme/theme';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Admin'>;
 
 /**
- * The teacher's admin screen: lesson requests, installs, and blocked times.
- * Reached from "관리자 로그인" under the account form. Korean only: the
- * teacher is its one user.
+ * The teacher's lesson admin: lesson requests, installs, and blocked times.
+ * Open only to the admin account (ADMIN_USER on the server), which logs in on
+ * the normal log-in screen and is brought here. Korean only: the teacher is
+ * its one user.
  */
 export function AdminScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
-  const [signedIn, setSignedIn] = useState<boolean | null>(null);
-  useEffect(() => {
-    void adminSignedIn().then(setSignedIn);
-  }, []);
+  const account = useAccount();
+  const [leaving, setLeaving] = useState(false);
+  const logOut = async () => {
+    setLeaving(true);
+    try {
+      await signOut();
+    } finally {
+      setLeaving(false);
+      navigation.goBack();
+    }
+  };
 
   return (
     <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <View style={{ paddingTop: insets.top + space(2), paddingHorizontal: space(5) }}>
         <ScreenHeader
-          title={signedIn ? '레슨 관리' : '관리자 로그인'}
-          onBack={() => navigation.goBack()}
+          title="레슨 관리"
+          onBack={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Home', { level: 'beginner' }))}
           right={
-            signedIn ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="로그아웃"
-                hitSlop={8}
-                onPress={() => void adminLogout().then(() => setSignedIn(false))}
-                style={styles.headerBtn}
-              >
+            account.admin ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="로그아웃" hitSlop={8} disabled={leaving} onPress={() => void logOut()} style={styles.headerBtn}>
                 <Text style={styles.headerBtnText}>로그아웃</Text>
               </Pressable>
             ) : undefined
           }
         />
       </View>
-      {signedIn === null ? (
-        <ActivityIndicator color={colors.accent} style={{ marginTop: space(10) }} />
-      ) : signedIn ? (
-        <Dashboard onSignedOut={() => setSignedIn(false)} bottom={insets.bottom} />
+      {account.admin ? (
+        <Dashboard onSignedOut={() => navigation.replace('Account', { mode: 'signin' })} bottom={insets.bottom} />
       ) : (
-        <Login onDone={() => setSignedIn(true)} bottom={insets.bottom} />
+        <View style={[styles.content, { alignItems: 'center' }]}>
+          <Text style={styles.lead}>admin 계정으로 로그인해야 볼 수 있어요.</Text>
+          <PrimaryButton label="로그인" onPress={() => navigation.replace('Account', { mode: 'signin' })} />
+        </View>
       )}
     </KeyboardAvoidingView>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Sign-in
-// ---------------------------------------------------------------------------
-
-function Login({ onDone, bottom }: { onDone: () => void; bottom: number }) {
-  const [id, setId] = useState('');
-  const [pw, setPw] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const submit = async () => {
-    if (!id.trim() || !pw) return setError('아이디와 비밀번호를 입력해 주세요.');
-    setBusy(true);
-    setError(null);
-    try {
-      await adminLogin(id.trim(), pw);
-      onDone();
-    } catch (e) {
-      const status = e instanceof ApiError ? e.status : 0;
-      setError(
-        status === 401
-          ? '아이디나 비밀번호가 맞지 않아요.'
-          : status === 429
-            ? '시도가 너무 많아요. 15분 뒤에 다시 해 주세요.'
-            : status === 404
-              ? '서버에 관리자 계정이 아직 설정되지 않았어요.'
-              : e instanceof Error
-                ? e.message
-                : '로그인하지 못했어요.'
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <ScrollView contentContainerStyle={[styles.content, { paddingBottom: bottom + space(8) }]} keyboardShouldPersistTaps="handled">
-      <Text style={styles.lead}>선생님 계정으로 로그인하면 레슨 신청을 승인하고, 시간을 막고, 앱 설치 수를 볼 수 있어요.</Text>
-      <View style={styles.field}>
-        <Text style={styles.label}>아이디</Text>
-        <TextInput
-          value={id}
-          onChangeText={setId}
-          autoCapitalize="none"
-          autoCorrect={false}
-          textContentType="username"
-          autoComplete="username"
-          accessibilityLabel="아이디"
-          style={styles.input}
-          returnKeyType="next"
-        />
-      </View>
-      <View style={styles.field}>
-        <Text style={styles.label}>비밀번호</Text>
-        <TextInput
-          value={pw}
-          onChangeText={setPw}
-          secureTextEntry
-          autoCapitalize="none"
-          textContentType="password"
-          autoComplete="current-password"
-          accessibilityLabel="비밀번호"
-          style={styles.input}
-          onSubmitEditing={() => void submit()}
-          returnKeyType="go"
-        />
-      </View>
-      {error && (
-        <Text style={styles.error} accessibilityLiveRegion="polite">
-          {error}
-        </Text>
-      )}
-      <PrimaryButton label="로그인" loading={busy} onPress={() => void submit()} />
-    </ScrollView>
   );
 }
 

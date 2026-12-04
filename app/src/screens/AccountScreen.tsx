@@ -8,6 +8,7 @@ import { Icon } from '../components/ui/Icon';
 import { PrimaryButton } from '../components/ui/PrimaryButton';
 import { Mascot } from '../components/Mascot';
 import { useAccount, signIn, signUp, recoverAccount } from '../online/account';
+import { peekSession } from '../online/client';
 import { loadLocalState } from '../storage/localStore';
 import { useT } from '../i18n';
 import { colors, radius, space, DISPLAY } from '../theme/theme';
@@ -130,6 +131,8 @@ export function AccountScreen({ route, navigation }: Props) {
       setNewKey(result.recoveryCode);
       return;
     }
+    // The teacher's admin account opens the lesson admin.
+    if (peekSession()?.admin) return navigation.replace('Admin');
     await home();
   };
 
@@ -261,12 +264,6 @@ export function AccountScreen({ route, navigation }: Props) {
               <Link label={t('Privacy policy and terms')} onPress={() => navigation.navigate('Privacy')} />
               <Link label={onboarding ? t('Not now') : t('Continue without an account')} disabled={busy} onPress={leave} />
             </View>
-            {!onboarding && (
-              <Pressable accessibilityRole="button" disabled={busy} onPress={() => navigation.navigate('Admin')} hitSlop={4} style={styles.adminLink}>
-                <Icon name="shield" size={14} color={colors.textLow} />
-                <Text style={styles.adminText}>{t('Admin sign-in')}</Text>
-              </Pressable>
-            )}
           </View>
         )}
       </ScrollView>
@@ -326,6 +323,4 @@ const styles = StyleSheet.create({
   links: { alignItems: 'center', gap: space(1) },
   link: { minHeight: 44, justifyContent: 'center', paddingHorizontal: space(3) },
   linkText: { fontSize: 15, fontWeight: '700', color: colors.textMid },
-  adminLink: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space(2), minHeight: 44, marginTop: space(2), borderTopWidth: 1, borderTopColor: colors.line, paddingTop: space(3) },
-  adminText: { fontSize: 13, fontWeight: '700', color: colors.textLow },
 });

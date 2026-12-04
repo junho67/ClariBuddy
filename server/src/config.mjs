@@ -33,9 +33,9 @@ export function configuration(env = process.env) {
     // scripts/lessons.mjs talks to /api/admin with this token. Shorter than
     // 32 characters, or unset, turns that way in off.
     adminToken: (env.ADMIN_TOKEN ?? '').length >= 32 ? env.ADMIN_TOKEN : '',
-    // The teacher's sign-in for the admin screen in the app ("Admin sign-in"
-    // under the account form). Both must be set, or admin sign-in is off.
-    // Kept here, never in the app, so the password can't be read out of it.
+    // The teacher's admin account. The server creates it with this password
+    // (at least 10 characters); logging in with it on the app's normal
+    // log-in screen opens the lesson admin. Never put the password in the app.
     adminUser: (env.ADMIN_USER ?? '').trim(),
     adminPassword: env.ADMIN_PASSWORD ?? '',
     // New-booking emails, sent through Resend's HTTP API. Off without a key.

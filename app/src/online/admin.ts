@@ -1,67 +1,15 @@
-import { Platform } from 'react-native';
-import * as SecureStore from 'expo-secure-store';
 import { ApiError, request } from './client';
 
 /**
- * The teacher's admin sign-in. The ID and password are checked by the
- * server (ADMIN_USER / ADMIN_PASSWORD there), never stored in the app; the
- * app keeps only the 12-hour token the server hands back.
+ * The lesson admin API. Allowed only for the teacher's admin account, which
+ * logs in on the normal log-in screen; its password is set on the server
+ * (ADMIN_USER / ADMIN_PASSWORD) and never kept in the app.
  */
-const KEY = 'claribuddy.admin.v1';
-interface Saved { token: string; expiresAt: number }
-let current: Saved | null | undefined;
-
-async function read(): Promise<Saved | null> {
-  if (current !== undefined) return current;
-  let raw: string | null = null;
-  try {
-    raw = Platform.OS === 'web' ? globalThis.sessionStorage?.getItem(KEY) ?? null : await SecureStore.getItemAsync(KEY);
-  } catch {
-    raw = null;
-  }
-  try {
-    current = raw ? (JSON.parse(raw) as Saved) : null;
-  } catch {
-    current = null;
-  }
-  if (current && current.expiresAt <= Date.now()) await write(null);
-  return current ?? null;
-}
-
-async function write(next: Saved | null) {
-  current = next;
-  try {
-    if (Platform.OS === 'web') {
-      if (next) globalThis.sessionStorage?.setItem(KEY, JSON.stringify(next));
-      else globalThis.sessionStorage?.removeItem(KEY);
-    } else if (next) await SecureStore.setItemAsync(KEY, JSON.stringify(next), { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY });
-    else await SecureStore.deleteItemAsync(KEY);
-  } catch {
-    // Kept in memory for this run anyway.
-  }
-}
-
-export const adminSignedIn = async () => Boolean(await read());
-
-export async function adminLogin(username: string, password: string) {
-  const r = await request<Saved>('/api/admin/login', { method: 'POST', token: null, body: { username, password } });
-  await write(r);
-}
-
-export async function adminLogout() {
-  const saved = await read();
-  await write(null);
-  if (saved) await request('/api/admin/logout', { method: 'POST', token: saved.token }).catch(() => undefined);
-}
-
-/** An admin API call. A 401 means the sign-in ran out: it is dropped, and the screen asks again. */
 async function admin<T>(path: string, options: { method?: string; body?: unknown } = {}): Promise<T> {
-  const saved = await read();
-  if (!saved) throw new ApiError(401, '다시 로그인해 주세요.');
   try {
-    return await request<T>(path, { ...options, token: saved.token });
+    return await request<T>(path, options);
   } catch (e) {
-    if (e instanceof ApiError && e.status === 401) await write(null);
+    if (e instanceof ApiError && e.status === 401) throw new ApiError(401, 'admin 계정으로 로그인해야 볼 수 있어요.');
     throw e;
   }
 }

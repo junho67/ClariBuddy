@@ -64,7 +64,7 @@ export function useAccount(){
   const[,update]=useState(0);
   useEffect(()=>{const refresh=()=>update(n=>n+1);listeners.add(refresh);const unsub=onSessionChange(refresh);return()=>{listeners.delete(refresh);unsub();};},[]);
   const s=peekSession();
-  return{enabled:accountsEnabled,username:s?.username??s?.email??null,signedIn:isAccount(s),backupEnabled:isAccount(s)&&s.backupEnabled!==false,restricted:!!s?.restricted,syncStatus:status};
+  return{enabled:accountsEnabled,username:s?.username??s?.email??null,signedIn:isAccount(s),backupEnabled:isAccount(s)&&s.backupEnabled!==false,restricted:!!s?.restricted,admin:isAccount(s)&&!!s.admin,syncStatus:status};
 }
 export type AuthResult={ok:true;recoveryCode?:string}|{ok:false;error:string};
 const message=(e:unknown)=>e instanceof Error?e.message:'Please try again.';

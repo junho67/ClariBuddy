@@ -273,19 +273,21 @@ test('teacher can block times: learners see them taken, cannot book them, and un
  assert.equal((await f.call('/api/admin/blocks/'+made.body.id,{method:'DELETE',token})).status,404);
  assert.equal((await book('blockedaaaa3',start+3600000)).status,201);
 });
-test('admin sign-in: ID and password give a 12-hour token, wrong ones are refused, sign-out ends it',async t=>{
+test('admin account: created from server settings, logs in normally, and only it reaches the admin API',async t=>{
  const f=await fixture(t,{adminToken:'',adminUser:'admin',adminPassword:'pw-for-test'});
- const login=body=>f.call('/api/admin/login',{method:'POST',body});
- assert.equal((await login({username:'admin',password:'wrong'})).status,401);
- assert.equal((await login({username:'nobody',password:'pw-for-test'})).status,401);
- const ok=await login({username:' admin ',password:'pw-for-test'});assert.equal(ok.status,200);assert.ok(ok.body.token.startsWith('adm_'));
- assert.ok(ok.body.expiresAt>Date.now()+11*3600000);
- assert.equal(f.db.prepare('SELECT count(*) AS n FROM admin_sessions WHERE token_hash=?').get(ok.body.token).n,0);
+ const login=(username,password)=>f.call('/api/auth/login',{method:'POST',body:{username,password}});
+ assert.equal((await login('admin','wrong-password')).status,401);
+ const ok=await login('admin','pw-for-test');assert.equal(ok.status,200);assert.equal(ok.body.admin,true);
+ assert.equal((await f.call('/api/auth/me',{token:ok.body.token})).body.admin,true);
  assert.equal((await f.call('/api/admin/stats',{token:ok.body.token})).status,200);
- assert.equal((await f.call('/api/admin/stats',{token:'adm_'+'0'.repeat(64)})).status,401);
+ assert.equal((await f.call('/api/admin/bookings',{token:ok.body.token})).status,200);
  const a=await f.user('learner_c');assert.equal((await f.call('/api/admin/stats',{token:a.token})).status,401);
- assert.equal((await f.call('/api/admin/logout',{method:'POST',token:ok.body.token})).status,200);
+ assert.equal((await login('learner_c','test-password-123')).body.admin,false);
+ assert.equal((await f.call('/api/auth/signup',{method:'POST',body:{username:'admin',password:'another-password',termsVersion:POLICY_VERSION,backupConsentVersion:POLICY_VERSION}})).status,409);
+ assert.equal((await f.call('/api/admin/login',{method:'POST',body:{username:'admin',password:'pw-for-test'}})).status,401);
+ const {ensureAdminAccount}=await import('../src/tutoring.mjs');
+ await ensureAdminAccount(f.db,{adminUser:'admin',adminPassword:'a-new-password'});
  assert.equal((await f.call('/api/admin/stats',{token:ok.body.token})).status,401);
- const off=await fixture(t,{adminToken:'',adminUser:'admin',adminPassword:''});
- assert.equal((await off.call('/api/admin/login',{method:'POST',body:{username:'admin',password:''}})).status,404);
+ assert.equal((await login('admin','a-new-password')).status,200);
+ assert.equal(f.db.prepare("SELECT count(*) AS n FROM users WHERE username='admin'").get().n,1);
 });

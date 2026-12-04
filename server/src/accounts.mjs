@@ -1,13 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { digest, usernameOf, validUsername, validPassword, hashPassword, checkPassword, newSession, recoveryCode, recoveryMatches } from './auth.mjs';
 import { POLICY_VERSION } from './legal.mjs';
+import { isAdminAccount } from './tutoring.mjs';
 
 export async function handleAccountAuth({req,res,pathname,session,db,config,bodyOf,json,fail,rate,ip,dummy,presence}) {
   rate(`auth:${ip}`,30,900000);
   if(req.method==='POST'&&pathname==='/api/auth/guest')return json(res,201,newSession(db));
   if(req.method==='GET'&&pathname==='/api/auth/me'){
     if(!session)fail(401,'Please log in again.');
-    return json(res,200,{kind:session.user_id?'account':'guest',username:session.username,profileId:session.profile_id,expiresAt:session.expires_at,backupEnabled:!!session.backup_enabled});
+    return json(res,200,{kind:session.user_id?'account':'guest',username:session.username,profileId:session.profile_id,expiresAt:session.expires_at,backupEnabled:!!session.backup_enabled,admin:!!session.user_id&&isAdminAccount(config,session.username)});
   }
   if(req.method==='POST'&&pathname==='/api/auth/logout'){
     if(session){db.prepare('DELETE FROM sessions WHERE hash=?').run(session.hash);presence.disconnect(session.profile_id);}
@@ -48,7 +49,8 @@ export async function handleAccountAuth({req,res,pathname,session,db,config,body
     const user=validUsername(username)?db.prepare('SELECT * FROM users WHERE username=?').get(username):null;
     const matches=await checkPassword(body.password,user?.password??dummy);
     if(!user||!matches||!user.verified)fail(401,'The account ID and password do not match.');
-    return json(res,200,newSession(db,user));
+    // The teacher's admin account: the app opens the lesson admin for it.
+    return json(res,200,{...newSession(db,user),admin:isAdminAccount(config,user.username)});
   }
   if(pathname==='/api/auth/recover'){
     rate(`recover-ip:${ip}`,5,3600000);rate(`recover:${digest(username)}`,5,3600000);

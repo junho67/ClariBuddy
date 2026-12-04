@@ -1,4 +1,6 @@
-import { timingSafeEqual, createHash, randomBytes } from 'node:crypto';
+import { timingSafeEqual, createHash, randomBytes, randomUUID } from 'node:crypto';
+import { checkPassword, digest, hashPassword, recoveryCode, sessionFor, validPassword, validUsername } from './auth.mjs';
+import { POLICY_VERSION } from './legal.mjs';
 import { installStats } from './installs.mjs';
 
 /**
@@ -52,12 +54,8 @@ export function ensureTutoringTables(db) {
     );
     CREATE INDEX IF NOT EXISTS lesson_blocks_end ON lesson_blocks(ends_at);
   `);
-  // Admin sign-ins from the app. Only a hash of each token is kept.
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS admin_sessions (
-      token_hash TEXT PRIMARY KEY, expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL
-    );
-  `);
+  // Sign-ins from an earlier version of the admin screen; no longer used.
+  db.exec('DROP TABLE IF EXISTS admin_sessions');
   // The fee in won, fixed when the lesson was requested. 0 = free or no price set.
   if (!columns.has('amount')) db.exec('ALTER TABLE lesson_bookings ADD COLUMN amount INTEGER NOT NULL DEFAULT 0');
 }
@@ -160,47 +158,55 @@ export async function handleTutoring({ req, res, pathname, session, db, config, 
 
 const sha = (text) => createHash('sha256').update(String(text)).digest();
 const same = (a, b) => timingSafeEqual(sha(a), sha(b));
-/** How long an admin sign-in lasts. */
-const ADMIN_SESSION_MS = 12 * 3600000;
+
+/** Whether this account is the teacher's admin account (ADMIN_USER). */
+export const isAdminAccount = (config, username) => Boolean(config.adminUser && username && username === config.adminUser);
 
 /**
- * /api/admin/*, for the teacher. Two ways in, both checked before any
- * learner session lookup:
- *  - POST /api/admin/login with ADMIN_USER / ADMIN_PASSWORD (the admin
- *    screen in the app) returns a token that lasts 12 hours;
- *  - the long ADMIN_TOKEN, for scripts/lessons.mjs.
- * Returns false for every other path.
+ * Makes sure the teacher's admin account exists with the password set on the
+ * server (ADMIN_USER / ADMIN_PASSWORD). It is an ordinary account, so the
+ * teacher logs in on the app's normal log-in screen. Created on startup if
+ * missing; if the password on the server changes, the account's password is
+ * changed to match and its old sessions end. It has no recovery key: the
+ * password lives in the server settings.
+ */
+export async function ensureAdminAccount(db, config) {
+  if (!config.adminUser) return;
+  if (!validUsername(config.adminUser) || !validPassword(config.adminPassword)) {
+    console.error('ADMIN_USER must be 3–32 letters, numbers or underscores, and ADMIN_PASSWORD at least 10 characters. Admin account not set up.');
+    return;
+  }
+  const user = db.prepare('SELECT id,password FROM users WHERE username=?').get(config.adminUser);
+  if (user && (await checkPassword(config.adminPassword, user.password))) return;
+  const password = await hashPassword(config.adminPassword);
+  const now = Date.now();
+  if (user) {
+    db.prepare('UPDATE users SET password=?,verified=1 WHERE id=?').run(password, user.id);
+    db.prepare('DELETE FROM sessions WHERE user_id=?').run(user.id);
+    console.log(`Admin account "${config.adminUser}": password updated from server settings.`);
+    return;
+  }
+  db.prepare(`INSERT INTO users(id,email,password,verified,created_at,username,recovery_hash,terms_version,terms_accepted_at,backup_enabled) VALUES (?,?,?,1,?,?,?,?,?,0)`)
+    .run(randomUUID(), config.adminUser, password, now, config.adminUser, digest(recoveryCode()), POLICY_VERSION, now);
+  console.log(`Admin account "${config.adminUser}" created.`);
+}
+
+/**
+ * /api/admin/*, for the teacher. Allowed for a logged-in session of the
+ * admin account (the app's admin screen), or with the long ADMIN_TOKEN (for
+ * scripts/lessons.mjs). Checked before any other session handling. Returns
+ * false for every other path.
  */
 export async function handleAdmin({ req, res, pathname, db, config, bodyOf, json, fail, rate, ip }) {
   if (!pathname.startsWith('/api/admin/')) return false;
-  const passwordOn = Boolean(config.adminUser && config.adminPassword);
-  if (!config.adminToken && !passwordOn) fail(404, 'Not found.');
-  if (pathname === '/api/admin/login') {
-    if (req.method !== 'POST' || !passwordOn) fail(404, 'Not found.');
-    rate(`admin-login:${ip}`, 10, 900000);
-    const b = await bodyOf(req, 1024);
-    // Both compared every time, so a wrong ID takes as long as a wrong password.
-    const userOk = same(String(b.username ?? '').trim(), config.adminUser);
-    const passOk = same(String(b.password ?? ''), config.adminPassword);
-    if (!userOk || !passOk) fail(401, 'Wrong ID or password.');
-    const token = `adm_${randomBytes(32).toString('hex')}`;
-    const now = Date.now();
-    db.prepare('DELETE FROM admin_sessions WHERE expires_at<?').run(now);
-    db.prepare('INSERT INTO admin_sessions(token_hash,expires_at,created_at) VALUES (?,?,?)').run(sha(token).toString('hex'), now + ADMIN_SESSION_MS, now);
-    json(res, 200, { token, expiresAt: now + ADMIN_SESSION_MS });
-    return true;
-  }
+  if (!config.adminToken && !config.adminUser) fail(404, 'Not found.');
   const raw = req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : '';
-  const bySignIn = raw.startsWith('adm_') && db.prepare('SELECT 1 FROM admin_sessions WHERE token_hash=? AND expires_at>?').get(sha(raw).toString('hex'), Date.now());
+  const session = raw ? sessionFor(db, raw) : null;
+  const byAccount = Boolean(session?.user_id) && isAdminAccount(config, session.username);
   const byToken = Boolean(config.adminToken) && same(raw, config.adminToken);
-  if (!bySignIn && !byToken) {
+  if (!byAccount && !byToken) {
     rate(`admin-fail:${ip}`, 20, 3600000);
     fail(401, 'Not authorised.');
-  }
-  if (req.method === 'POST' && pathname === '/api/admin/logout') {
-    db.prepare('DELETE FROM admin_sessions WHERE token_hash=?').run(sha(raw).toString('hex'));
-    json(res, 200, { ok: true });
-    return true;
   }
   if (req.method === 'GET' && pathname === '/api/admin/bookings') {
     const bookings = db

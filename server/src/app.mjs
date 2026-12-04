@@ -10,7 +10,7 @@ import { legalPage, legalData, POLICY_VERSION } from './legal.mjs';
 import { handleAccountAuth } from './accounts.mjs';
 import { eraseIdentity, handlePrivacy } from './privacy.mjs';
 import { deletionPage } from './deletion.mjs';
-import { ensureTutoringTables, handleTutoring, handleAdmin } from './tutoring.mjs';
+import { ensureTutoringTables, ensureAdminAccount, handleTutoring, handleAdmin } from './tutoring.mjs';
 import { ensureInstallsTable, handleInstalls } from './installs.mjs';
 
 class HttpError extends Error {
@@ -40,6 +40,7 @@ export async function createApplication(config, overrides = {}) {
   const db = openStore(config.dbPath);
   ensureTutoringTables(db);
   ensureInstallsTable(db);
+  await ensureAdminAccount(db, config);
   const reader = overrides.reader ?? readScore;
   // Constant dummy hash makes missing-account login take the password-hash path too.
   const dummy = await hashPassword(randomUUID());

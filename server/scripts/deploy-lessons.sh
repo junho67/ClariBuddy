@@ -40,11 +40,11 @@ fi
 rm -f /tmp/resend-check.$$
 echo "     Sent. Check $NOTIFY (and the spam folder)."
 
-printf "     Admin sign-in for the app. ID [admin]: "
+printf "     Admin account for the app. ID [admin]: "
 read -r ADMIN_USER; ADMIN_USER=${ADMIN_USER:-admin}
-printf "     Admin password (input hidden): "
+printf "     Admin password, at least 10 characters (input hidden): "
 read -rs ADMIN_PASSWORD; echo
-[ -n "$ADMIN_PASSWORD" ] || { echo "     The admin password can't be empty."; exit 1; }
+[ ${#ADMIN_PASSWORD} -ge 10 ] || { echo "     Use at least 10 characters."; exit 1; }
 
 echo "2/4  Uploading the server code"
 STAMP=$(date +%Y%m%d-%H%M%S)
@@ -95,4 +95,4 @@ curl -sk -o /dev/null -w "     admin API: HTTP %{http_code} (200 = admin access 
   -H "Authorization: Bearer $ADMIN_TOKEN" "$API/api/admin/bookings"
 echo
 echo "Done. You should have two emails at $NOTIFY: a short test, and a sample lesson request."
-echo "Approve lessons in the app: Account screen → Admin sign-in."
+echo "Approve lessons in the app: log in as $ADMIN_USER on the normal log-in screen."

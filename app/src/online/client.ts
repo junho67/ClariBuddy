@@ -5,7 +5,7 @@ export const POLICY_VERSION = '2026-10-23-v2';
 export const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? '').replace(/\/$/, '');
 export const serverConfigured = /^https:\/\//.test(API_URL) || (__DEV__ && /^http:\/\//.test(API_URL));
 const SESSION_KEY = 'claribuddy.session.v2';
-export interface Session { token:string; expiresAt:number; kind:'account'|'guest'; username:string|null; profileId:string; backupEnabled:boolean; restricted?:boolean; email?:string|null }
+export interface Session { token:string; expiresAt:number; kind:'account'|'guest'; username:string|null; profileId:string; backupEnabled:boolean; restricted?:boolean; email?:string|null; admin?:boolean }
 let current: Session | null = null;
 let loading: Promise<Session | null> | null = null;
 const listeners = new Set<() => void>();
