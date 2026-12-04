@@ -1,6 +1,0 @@
-{
-  "name": "claribuddy-dashboard",
-  "private": true,
-  "type": "module",
-  "description": "Teacher dashboard for ClariBuddy lesson bookings, hosted on Vercel."
-}

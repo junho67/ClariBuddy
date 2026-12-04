@@ -2,25 +2,6 @@
   "detector": {
     "ignoreRules": [],
     "ignoreFiles": [],
-    "ignoreValues": [
-      {
-        "rule": "dark-glow",
-        "value": "*",
-        "files": [
-          "dashboard/pages/dashboard.html"
-        ],
-        "createdAt": "2026-11-14T14:55:35.903Z",
-        "reason": "user asked for a dramatic, futuristic look; glows are the intended style"
-      },
-      {
-        "rule": "icon-tile-stack",
-        "value": "*",
-        "files": [
-          "dashboard/pages/login.html"
-        ],
-        "createdAt": "2026-11-14T15:08:45.185Z",
-        "reason": "false positive: icon is side by side with the heading in a flex row (.title-row), verified by screenshot"
-      }
-    ]
+    "ignoreValues": []
   }
 }

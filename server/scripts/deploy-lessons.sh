@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Deploys the lesson-booking update (teacher dashboard API + new-booking
-# email) to the EC2 server, and proves an email actually arrives.
+# Deploys the lesson-booking update (admin API + new-booking email) to the
+# EC2 server, and proves an email actually arrives.
 #
 # Run from the repository root:
 #   bash server/scripts/deploy-lessons.sh
@@ -14,7 +14,6 @@ HOST=ubuntu@ec2-13-54-221-243.ap-southeast-2.compute.amazonaws.com
 KEY=ClariBuddy.pem
 APP=/opt/claribuddy/current
 NOTIFY=rchoi20299@gmail.com
-DASHBOARD=https://claribuddy-lessons.vercel.app
 API=https://13.54.221.243
 COMPOSE="sudo docker compose -p claribuddy -f compose.yaml -f compose.ip.yaml"
 
@@ -41,13 +40,19 @@ fi
 rm -f /tmp/resend-check.$$
 echo "     Sent. Check $NOTIFY (and the spam folder)."
 
+printf "     Admin sign-in for the app. ID [admin]: "
+read -r ADMIN_USER; ADMIN_USER=${ADMIN_USER:-admin}
+printf "     Admin password (input hidden): "
+read -rs ADMIN_PASSWORD; echo
+[ -n "$ADMIN_PASSWORD" ] || { echo "     The admin password can't be empty."; exit 1; }
+
 echo "2/4  Uploading the server code"
 STAMP=$(date +%Y%m%d-%H%M%S)
 TAR=$(mktemp -t claribuddy-src); SECRETS=$(mktemp -t claribuddy-env); chmod 600 "$SECRETS"
 trap 'rm -f "$TAR" "$SECRETS"' EXIT
 tar -czf "$TAR" -C server src scripts package.json package-lock.json
-printf 'ADMIN_TOKEN=%s\nRESEND_API_KEY=%s\nLESSON_NOTIFY_EMAIL=%s\nDASHBOARD_URL=%s\n' \
-  "$ADMIN_TOKEN" "$RESEND_KEY" "$NOTIFY" "$DASHBOARD" > "$SECRETS"
+printf 'ADMIN_TOKEN=%s\nRESEND_API_KEY=%s\nLESSON_NOTIFY_EMAIL=%s\nADMIN_USER=%s\nADMIN_PASSWORD=%s\n' \
+  "$ADMIN_TOKEN" "$RESEND_KEY" "$NOTIFY" "$ADMIN_USER" "$ADMIN_PASSWORD" > "$SECRETS"
 scp -q -i "$KEY" "$TAR" "$HOST:/tmp/claribuddy-src.tgz"
 scp -q -i "$KEY" "$SECRETS" "$HOST:/tmp/claribuddy-lessons.env"
 
@@ -62,9 +67,9 @@ sudo tar -xzf /tmp/claribuddy-src.tgz -C "$APP"
 # The .env that compose reads (often a link to /opt/claribuddy/.env).
 if [ -e .env ]; then ENVF=$(readlink -f .env); else ENVF=/opt/claribuddy/.env; sudo ln -s "$ENVF" .env; fi
 echo "     settings file: $ENVF"
-# Replace these four settings, leaving every other line alone.
+# Replace these settings (and drop the old DASHBOARD_URL), leaving every other line alone.
 sudo cp -a "$ENVF" /opt/claribuddy/backups/env-$STAMP
-sudo sed -i -E '/^(ADMIN_TOKEN|RESEND_API_KEY|LESSON_NOTIFY_EMAIL|DASHBOARD_URL)=/d' "$ENVF"
+sudo sed -i -E '/^(ADMIN_TOKEN|RESEND_API_KEY|LESSON_NOTIFY_EMAIL|DASHBOARD_URL|ADMIN_USER|ADMIN_PASSWORD)=/d' "$ENVF"
 sudo sh -c "cat /tmp/claribuddy-lessons.env >> '$ENVF'"
 rm -f /tmp/claribuddy-lessons.env /tmp/claribuddy-src.tgz
 sudo docker compose -p claribuddy -f compose.yaml -f compose.ip.yaml up -d --build
@@ -86,8 +91,8 @@ REMOTE
 
 echo "4/4  Checking"
 curl -sk -o /dev/null -w "     health: HTTP %{http_code}\n" "$API/health"
-curl -sk -o /dev/null -w "     dashboard API: HTTP %{http_code} (200 = the dashboard can read bookings)\n" \
+curl -sk -o /dev/null -w "     admin API: HTTP %{http_code} (200 = admin access works)\n" \
   -H "Authorization: Bearer $ADMIN_TOKEN" "$API/api/admin/bookings"
 echo
 echo "Done. You should have two emails at $NOTIFY: a short test, and a sample lesson request."
-echo "Dashboard: $DASHBOARD"
+echo "Approve lessons in the app: Account screen → Admin sign-in."

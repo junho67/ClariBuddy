@@ -66,5 +66,5 @@ app/artifacts/
 
 __pycache__/
 
-# Teacher dashboard token (secret)
+# Admin API token for server/scripts/lessons.mjs (secret)
 .admin_token

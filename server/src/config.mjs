@@ -30,14 +30,18 @@ export function configuration(env = process.env) {
     readerDaily: positive('READER_DAILY_LIMIT',10),
     readerGlobalDaily: positive('READER_GLOBAL_DAILY_LIMIT',100),
     readerConcurrency: positive('READER_CONCURRENCY',2,8),
-    // Teacher dashboard (dashboard/ on Vercel) talks to /api/admin with this
-    // token. Shorter than 32 characters, or unset, turns the admin API off.
+    // scripts/lessons.mjs talks to /api/admin with this token. Shorter than
+    // 32 characters, or unset, turns that way in off.
     adminToken: (env.ADMIN_TOKEN ?? '').length >= 32 ? env.ADMIN_TOKEN : '',
+    // The teacher's sign-in for the admin screen in the app ("Admin sign-in"
+    // under the account form). Both must be set, or admin sign-in is off.
+    // Kept here, never in the app, so the password can't be read out of it.
+    adminUser: (env.ADMIN_USER ?? '').trim(),
+    adminPassword: env.ADMIN_PASSWORD ?? '',
     // New-booking emails, sent through Resend's HTTP API. Off without a key.
     resendKey: env.RESEND_API_KEY ?? '',
     lessonNotifyEmail: env.LESSON_NOTIFY_EMAIL ?? '',
     mailFrom: env.MAIL_FROM ?? 'ClariBuddy <onboarding@resend.dev>',
-    dashboardUrl: (env.DASHBOARD_URL ?? '').replace(/\/$/, ''),
     // Lesson fees, paid by bank transfer straight to the teacher. Prices are in
     // won. The account is shown to a learner only once their lesson is
     // confirmed. Without all three account fields, no account is shown.

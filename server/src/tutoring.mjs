@@ -5,7 +5,7 @@ import { installStats } from './installs.mjs';
  * 1:1 lesson bookings.
  *
  * The app sends a booking request; the teacher is emailed, approves or
- * rejects it on the dashboard (dashboard/, through /api/admin) or with
+ * rejects it on the admin screen in the app (through /api/admin) or with
  * scripts/lessons.mjs, and the app reads the status back.
  *
  * Statuses: requested → confirmed → completed, or rejected by the teacher,
@@ -51,6 +51,12 @@ export function ensureTutoringTables(db) {
       note TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS lesson_blocks_end ON lesson_blocks(ends_at);
+  `);
+  // Admin sign-ins from the app. Only a hash of each token is kept.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS admin_sessions (
+      token_hash TEXT PRIMARY KEY, expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL
+    );
   `);
   // The fee in won, fixed when the lesson was requested. 0 = free or no price set.
   if (!columns.has('amount')) db.exec('ALTER TABLE lesson_bookings ADD COLUMN amount INTEGER NOT NULL DEFAULT 0');
@@ -149,23 +155,52 @@ export async function handleTutoring({ req, res, pathname, session, db, config, 
 }
 
 // ---------------------------------------------------------------------------
-// Teacher dashboard API
+// Teacher admin API
 // ---------------------------------------------------------------------------
 
 const sha = (text) => createHash('sha256').update(String(text)).digest();
+const same = (a, b) => timingSafeEqual(sha(a), sha(b));
+/** How long an admin sign-in lasts. */
+const ADMIN_SESSION_MS = 12 * 3600000;
 
 /**
- * /api/admin/*, for the teacher dashboard. Authorised by ADMIN_TOKEN rather
- * than a learner session, and checked before any session lookup. Returns
- * false for every other path.
+ * /api/admin/*, for the teacher. Two ways in, both checked before any
+ * learner session lookup:
+ *  - POST /api/admin/login with ADMIN_USER / ADMIN_PASSWORD (the admin
+ *    screen in the app) returns a token that lasts 12 hours;
+ *  - the long ADMIN_TOKEN, for scripts/lessons.mjs.
+ * Returns false for every other path.
  */
 export async function handleAdmin({ req, res, pathname, db, config, bodyOf, json, fail, rate, ip }) {
   if (!pathname.startsWith('/api/admin/')) return false;
-  if (!config.adminToken) fail(404, 'Not found.');
+  const passwordOn = Boolean(config.adminUser && config.adminPassword);
+  if (!config.adminToken && !passwordOn) fail(404, 'Not found.');
+  if (pathname === '/api/admin/login') {
+    if (req.method !== 'POST' || !passwordOn) fail(404, 'Not found.');
+    rate(`admin-login:${ip}`, 10, 900000);
+    const b = await bodyOf(req, 1024);
+    // Both compared every time, so a wrong ID takes as long as a wrong password.
+    const userOk = same(String(b.username ?? '').trim(), config.adminUser);
+    const passOk = same(String(b.password ?? ''), config.adminPassword);
+    if (!userOk || !passOk) fail(401, 'Wrong ID or password.');
+    const token = `adm_${randomBytes(32).toString('hex')}`;
+    const now = Date.now();
+    db.prepare('DELETE FROM admin_sessions WHERE expires_at<?').run(now);
+    db.prepare('INSERT INTO admin_sessions(token_hash,expires_at,created_at) VALUES (?,?,?)').run(sha(token).toString('hex'), now + ADMIN_SESSION_MS, now);
+    json(res, 200, { token, expiresAt: now + ADMIN_SESSION_MS });
+    return true;
+  }
   const raw = req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : '';
-  if (!timingSafeEqual(sha(raw), sha(config.adminToken))) {
+  const bySignIn = raw.startsWith('adm_') && db.prepare('SELECT 1 FROM admin_sessions WHERE token_hash=? AND expires_at>?').get(sha(raw).toString('hex'), Date.now());
+  const byToken = Boolean(config.adminToken) && same(raw, config.adminToken);
+  if (!bySignIn && !byToken) {
     rate(`admin-fail:${ip}`, 20, 3600000);
     fail(401, 'Not authorised.');
+  }
+  if (req.method === 'POST' && pathname === '/api/admin/logout') {
+    db.prepare('DELETE FROM admin_sessions WHERE token_hash=?').run(sha(raw).toString('hex'));
+    json(res, 200, { ok: true });
+    return true;
   }
   if (req.method === 'GET' && pathname === '/api/admin/bookings') {
     const bookings = db
@@ -236,7 +271,6 @@ const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 export async function notifyTeacher(config, b) {
   if (!config.resendKey || !config.lessonNotifyEmail) return;
   const when = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'full', timeStyle: 'short' }).format(new Date(b.startsAt));
-  const link = config.dashboardUrl ? `${config.dashboardUrl}/#pending` : '';
   const rows = [
     ['시간', `${when} (한국 시간)`],
     ['길이', `${b.minutes}분`],
@@ -252,9 +286,9 @@ export async function notifyTeacher(config, b) {
 <h2 style="margin:0 0 12px">새 레슨 신청이 들어왔어요</h2>
 <table style="border-collapse:collapse">${rows.map(([k, v]) => `<tr><td style="padding:4px 16px 4px 0;color:#71717a;white-space:nowrap">${k}</td><td style="padding:4px 0">${k === '학생 이메일' && isEmail(v) ? `<a href="mailto:${esc(v)}">${esc(v)}</a>` : esc(v)}</td></tr>`).join('')}</table>
 ${isEmail(b.contact) ? '<p style="margin:12px 0 0;color:#71717a;font-size:14px">이 메일에 답장하면 학생에게 바로 갑니다.</p>' : ''}
-${link ? `<p style="margin:24px 0"><a href="${esc(link)}" style="background:#FFD23F;color:#111;padding:12px 20px;border-radius:10px;text-decoration:none;font-weight:700">대시보드에서 승인하기</a></p>` : ''}
+<p style="margin:24px 0 0;color:#71717a;font-size:14px">승인은 앱에서 해요: 계정 화면 아래 '관리자 로그인'.</p>
 </div>`;
-  const text = `새 레슨 신청\n\n${rows.map(([k, v]) => `${k}: ${v}`).join('\n')}${link ? `\n\n승인하기: ${link}` : ''}`;
+  const text = `새 레슨 신청\n\n${rows.map(([k, v]) => `${k}: ${v}`).join('\n')}\n\n승인은 앱에서 해요: 계정 화면 아래 '관리자 로그인'.`;
   try {
     const r = await fetch('https://api.resend.com/emails', {
       method: 'POST',

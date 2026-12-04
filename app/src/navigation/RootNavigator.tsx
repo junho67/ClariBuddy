@@ -31,6 +31,7 @@ import { CreditsScreen } from '../screens/CreditsScreen';
 import { SupportScreen } from '../screens/SupportScreen';
 import { PrivacyScreen } from '../screens/PrivacyScreen';
 import { AccountManageScreen } from '../screens/AccountManageScreen';
+import { AdminScreen } from '../screens/AdminScreen';
 import { PaywallScreen } from '../screens/PaywallScreen';
 import { PaymentMethodsScreen } from '../screens/PaymentMethodsScreen';
 import { TutoringScreen } from '../screens/TutoringScreen';
@@ -102,6 +103,7 @@ export function RootNavigator({ initialRouteName, initialLevel }: RootNavigatorP
         <Stack.Screen name="Piece" component={PieceScreen} />
         <Stack.Screen name="PracticeRoom" component={PracticeRoomScreen} />
         <Stack.Screen name="Account" component={AccountScreen} options={FULL_SWIPE} />
+        <Stack.Screen name="Admin" component={AdminScreen} options={FULL_SWIPE} />
         <Stack.Screen name="Privacy" component={PrivacyScreen} options={FULL_SWIPE} />
         <Stack.Screen name="Support" component={SupportScreen} options={FULL_SWIPE} />
         <Stack.Screen name="Credits" component={CreditsScreen} options={FULL_SWIPE} />

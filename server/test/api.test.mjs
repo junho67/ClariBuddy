@@ -198,17 +198,17 @@ test('lesson bookings: a learner books a slot, a clash is refused, and cancellin
  assert.equal(f.db.prepare('SELECT format FROM lesson_bookings WHERE id=?').get('bookingaaaa1').format,'video');
  assert.equal((await f.call('/api/tutoring/bookings',{})).status,401);
 });
-test('teacher dashboard API: token required, approve, reject frees the slot, learners see app statuses, and new bookings are emailed',async t=>{
+test('teacher admin API: token required, approve, reject frees the slot, learners see app statuses, and new bookings are emailed',async t=>{
  const token='t'.repeat(40);const sent=[];const realFetch=globalThis.fetch;
  globalThis.fetch=async(url,init)=>{if(String(url).startsWith('https://api.resend.com/')){sent.push(JSON.parse(init.body));return new Response('{}',{status:200});}return realFetch(url,init);};
  t.after(()=>{globalThis.fetch=realFetch;});
- const f=await fixture(t,{adminToken:token,resendKey:'re_test',lessonNotifyEmail:'teacher@example.org',dashboardUrl:'https://dash.example.org'});
+ const f=await fixture(t,{adminToken:token,resendKey:'re_test',lessonNotifyEmail:'teacher@example.org'});
  const a=await f.user('learner_a');const b=await f.user('learner_b');
  const slot=new Date(Math.ceil((Date.now()+3*86400000)/1800000)*1800000).toISOString();
  const book=(tok,id)=>f.call('/api/tutoring/bookings',{method:'POST',token:tok,body:{id,startsAt:slot,minutes:60,focus:'tone',note:'<b>hi</b>',contact:'learner@example.org'}});
  assert.equal((await book(a.token,'bookingaaaa1')).status,201);
  await new Promise(r=>setTimeout(r,50));
- assert.equal(sent.length,1);assert.deepEqual(sent[0].to,['teacher@example.org']);assert.ok(sent[0].html.includes('https://dash.example.org/#pending'));assert.ok(!sent[0].html.includes('<b>hi</b>'));
+ assert.equal(sent.length,1);assert.deepEqual(sent[0].to,['teacher@example.org']);assert.ok(sent[0].html.includes('관리자 로그인'));assert.ok(!sent[0].html.includes('<b>hi</b>'));
  assert.equal(sent[0].reply_to,'learner@example.org');assert.ok(sent[0].html.includes('learner_a'));assert.ok(sent[0].text.includes('학생 이메일: learner@example.org'));
  assert.equal((await f.call('/api/admin/bookings')).status,401);
  assert.equal((await f.call('/api/admin/bookings',{token:a.token})).status,401);
@@ -272,4 +272,20 @@ test('teacher can block times: learners see them taken, cannot book them, and un
  assert.equal((await f.call('/api/admin/blocks/'+made.body.id,{method:'DELETE',token})).status,200);
  assert.equal((await f.call('/api/admin/blocks/'+made.body.id,{method:'DELETE',token})).status,404);
  assert.equal((await book('blockedaaaa3',start+3600000)).status,201);
+});
+test('admin sign-in: ID and password give a 12-hour token, wrong ones are refused, sign-out ends it',async t=>{
+ const f=await fixture(t,{adminToken:'',adminUser:'admin',adminPassword:'pw-for-test'});
+ const login=body=>f.call('/api/admin/login',{method:'POST',body});
+ assert.equal((await login({username:'admin',password:'wrong'})).status,401);
+ assert.equal((await login({username:'nobody',password:'pw-for-test'})).status,401);
+ const ok=await login({username:' admin ',password:'pw-for-test'});assert.equal(ok.status,200);assert.ok(ok.body.token.startsWith('adm_'));
+ assert.ok(ok.body.expiresAt>Date.now()+11*3600000);
+ assert.equal(f.db.prepare('SELECT count(*) AS n FROM admin_sessions WHERE token_hash=?').get(ok.body.token).n,0);
+ assert.equal((await f.call('/api/admin/stats',{token:ok.body.token})).status,200);
+ assert.equal((await f.call('/api/admin/stats',{token:'adm_'+'0'.repeat(64)})).status,401);
+ const a=await f.user('learner_c');assert.equal((await f.call('/api/admin/stats',{token:a.token})).status,401);
+ assert.equal((await f.call('/api/admin/logout',{method:'POST',token:ok.body.token})).status,200);
+ assert.equal((await f.call('/api/admin/stats',{token:ok.body.token})).status,401);
+ const off=await fixture(t,{adminToken:'',adminUser:'admin',adminPassword:''});
+ assert.equal((await off.call('/api/admin/login',{method:'POST',body:{username:'admin',password:''}})).status,404);
 });
