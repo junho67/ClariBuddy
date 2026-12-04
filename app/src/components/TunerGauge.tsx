@@ -1,33 +1,44 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Text } from './ui/Text';
-import Svg, { Circle, G, Line, Path, Text as SvgText } from 'react-native-svg';
-import { colors, type } from '../theme/theme';
+import Svg, { ClipPath, Defs, G, Line, LinearGradient, Path, Rect, Stop, Text as SvgText } from 'react-native-svg';
+import { colors, FONT_FILES, type } from '../theme/theme';
 
-const CX = 150;
-const CY = 148;
-const R = 118;
-/** Full-scale deflection of the meter, in cents either side of the target. */
+/** Drawing box, in SVG units. The water tank fills it. */
+const W = 300;
+const H = 175;
+const RADIUS = 18;
+/** The target line sits in the middle: sharp fills above it, flat sinks below. */
+const MID = H / 2;
+/** How far the surface may travel from the line before it pins at full scale. */
+const TRAVEL = MID - 20;
+/** Full-scale deflection, in cents either side of the target. */
 const RANGE = 50;
 /** Within this much of the target the note reads as in tune. */
 const IN_TUNE_CENTS = 8;
 
-const polar = (angleDeg: number, radius: number) => {
-  const rad = (angleDeg * Math.PI) / 180;
-  return { x: CX + radius * Math.cos(rad), y: CY + radius * Math.sin(rad) };
+const GREEN = colors.mint;
+const RED = colors.danger;
+const LABEL_FONT = FONT_FILES.body[700];
+const IDLE = '#3A4150';
+
+const hex = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+/** Blend two #rrggbb colours; t = 0 gives a, 1 gives b. */
+const mix = (a: string, b: string, t: number) => {
+  const [x, y] = [hex(a), hex(b)];
+  const out = x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0'));
+  return `#${out.join('')}`;
 };
 
-/** Cents offset mapped onto the 180deg..360deg sweep of the dial. */
-const centsToAngle = (cents: number) =>
-  270 + (Math.max(-RANGE, Math.min(RANGE, cents)) / RANGE) * 90;
-
-const arcPath = (fromDeg: number, toDeg: number, radius: number) => {
-  const a = polar(fromDeg, radius);
-  const b = polar(toDeg, radius);
-  const large = Math.abs(toDeg - fromDeg) > 180 ? 1 : 0;
-  const sweep = toDeg > fromDeg ? 1 : 0;
-  return `M ${a.x} ${a.y} A ${radius} ${radius} 0 ${large} ${sweep} ${b.x} ${b.y}`;
-};
+/** The water's surface across the tank, as a closed shape down to the floor. */
+function waterPath(level: number, amp: number, phase: number, freq: number) {
+  let d = `M 0 ${H} L 0 ${level}`;
+  for (let x = 0; x <= W; x += 6) {
+    const y = level + amp * Math.sin(x * freq + phase) + amp * 0.45 * Math.sin(x * freq * 2.3 - phase * 1.7);
+    d += ` L ${x} ${y.toFixed(2)}`;
+  }
+  return `${d} L ${W} ${H} Z`;
+}
 
 interface TunerGaugeProps {
   /** Deviation from the target pitch; null when no note is being heard. */
@@ -35,123 +46,125 @@ interface TunerGaugeProps {
   noteName: string;
   /** Detected frequency, shown as a fine readout. */
   frequencyHz?: number | null;
-  /** Shorter dial for screens that also carry a score and a 3D view. */
+  /** Shorter tank for screens that also carry a score and a 3D view. */
   compact?: boolean;
 }
 
+/**
+ * A water tank tuner. The line across the middle is the target note: play
+ * sharp and the water rises above it, flat and it sinks below. The water
+ * sloshes on its way and ripples while it is off, then settles and turns
+ * green when the note is in tune; red while it is not.
+ */
 export function TunerGauge({ cents, noteName, frequencyHz, compact = false }: TunerGaugeProps) {
-  // Smooth the needle in JS: pitch updates arrive in bursts and a raw value
-  // makes the dial twitch.
-  const [shown, setShown] = useState(0);
-  const target = useRef(0);
-  target.current = cents ?? 0;
-
-  useEffect(() => {
-    const t = setInterval(() => {
-      setShown((prev) => prev + (target.current - prev) * 0.25);
-    }, 33);
-    return () => clearInterval(t);
-  }, []);
-
   const live = cents !== null;
   const inTune = live && Math.abs(cents) <= IN_TUNE_CENTS;
-  const angle = centsToAngle(shown);
-  const needle = polar(angle, R);
-  const needleInner = polar(angle, R - 26);
-  const accent = inTune ? colors.mint : colors.accent;
+
+  const input = useRef({ cents: 0, live: false, inTune: false });
+  input.current = { cents: cents ?? 0, live, inTune };
+
+  // Spring physics in one frame loop, so the surface overshoots and sloshes
+  // like water instead of sliding to a stop.
+  const sim = useRef({ offset: 0, vel: 0, phase: 0, energy: 0, green: 0, wet: 0 });
+  const [, setFrame] = useState(0);
+  useEffect(() => {
+    let raf = 0;
+    let last = Date.now();
+    const step = () => {
+      const now = Date.now();
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      const s = sim.current;
+      const { cents: c, live: on, inTune: ok } = input.current;
+      const target = on ? (Math.max(-RANGE, Math.min(RANGE, c)) / RANGE) * TRAVEL : 0;
+      s.vel += (target - s.offset) * 90 * dt;
+      s.vel *= Math.pow(0.04, dt);
+      s.offset += s.vel * dt;
+      // Ripples: a little always, more while it moves and while it is off.
+      const want = !on ? 1.2 : ok ? 2.2 : 3 + Math.min(1, Math.abs(c) / RANGE) * 5;
+      s.energy += (want + Math.min(6, Math.abs(s.vel) * 0.05) - s.energy) * Math.min(1, dt * 4);
+      s.phase += dt * (on ? (ok ? 2.2 : 4.2) : 1.4);
+      s.green += ((ok ? 1 : 0) - s.green) * Math.min(1, dt * 6);
+      s.wet += ((on ? 1 : 0) - s.wet) * Math.min(1, dt * 5);
+      setFrame((f) => (f + 1) % 1e6);
+      raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
+  const s = sim.current;
+  // Up is sharp, so a positive offset lifts the water.
+  const level = MID - s.offset;
+  const tint = mix(mix(IDLE, RED, s.wet), GREEN, s.green);
+  const status = !live ? 'Listening…' : inTune ? 'In tune' : cents! < 0 ? 'Flat · play higher' : 'Sharp · play lower';
 
   return (
-    <View style={[styles.wrap, compact && styles.wrapCompact]}>
-      <Svg width="100%" height="100%" viewBox="0 0 300 175">
-        {/* Dial track */}
-        <Path d={arcPath(180, 360, R)} stroke={colors.line} strokeWidth={2} fill="none" />
+    <View
+      style={[styles.wrap, compact && styles.wrapCompact]}
+      accessible
+      accessibilityRole="text"
+      accessibilityLabel={`${noteName ? `${noteName}. ` : ''}${status}`}
+    >
+      <Svg width="100%" height="100%" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
+        <Defs>
+          <ClipPath id="tank">
+            <Rect x={0} y={0} width={W} height={H} rx={RADIUS} />
+          </ClipPath>
+          <LinearGradient id="water" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor={tint} stopOpacity={0.95} />
+            <Stop offset="1" stopColor={tint} stopOpacity={0.35} />
+          </LinearGradient>
+        </Defs>
 
-        {/* Deviation from centre */}
-        {live && (
-          <Path
-            d={arcPath(Math.min(270, angle), Math.max(270, angle), R)}
-            stroke={accent}
-            strokeWidth={5}
-            strokeLinecap="round"
-            fill="none"
-          />
-        )}
-
-        {/* Ticks every 10 cents, emphasised at the extremes and centre */}
-        <G>
-          {Array.from({ length: 11 }).map((_, i) => {
-            const c = -RANGE + i * 10;
-            const a = centsToAngle(c);
-            const major = c % 25 === 0;
-            const p1 = polar(a, R - (major ? 16 : 9));
-            const p2 = polar(a, R - 2);
-            return (
-              <Line
-                key={i}
-                x1={p1.x}
-                y1={p1.y}
-                x2={p2.x}
-                y2={p2.y}
-                stroke={c === 0 ? colors.textHi : colors.lineHi}
-                strokeWidth={c === 0 ? 3 : 1.5}
-              />
-            );
-          })}
+        <Rect x={0} y={0} width={W} height={H} rx={RADIUS} fill={colors.cardHi} />
+        <G clipPath="url(#tank)">
+          {/* Back wave, fainter and out of step, gives the water depth. */}
+          <Path d={waterPath(level - 3, s.energy * 0.8, -s.phase * 0.8 + 1.7, 0.028)} fill={tint} opacity={0.3} />
+          <Path d={waterPath(level, s.energy, s.phase, 0.022)} fill="url(#water)" />
         </G>
 
-        <SvgText x={CX - R + 6} y={CY - 10} fill={colors.textLow} fontSize={12} fontWeight="700">
-          -50
+        {/* The target: the line the water should rest on. */}
+        <Line x1={10} y1={MID} x2={W - 10} y2={MID} stroke={colors.textHi} strokeWidth={2} strokeDasharray="7 6" opacity={0.85} />
+        <SvgText x={W - 12} y={MID - 6} fill={colors.textHi} fontSize={10} fontFamily={LABEL_FONT} textAnchor="end" opacity={0.8}>
+          0
         </SvgText>
-        <SvgText x={CX + R - 6} y={CY - 10} fill={colors.textLow} fontSize={12} fontWeight="700" textAnchor="end">
-          +50
+        <SvgText x={12} y={20} fill={colors.textHi} fontSize={11} fontFamily={LABEL_FONT} opacity={0.7}>
+          ♯ SHARP
         </SvgText>
-
-        {/* Needle */}
-        {live && (
-          <>
-            <Line
-              x1={needleInner.x}
-              y1={needleInner.y}
-              x2={needle.x}
-              y2={needle.y}
-              stroke={accent}
-              strokeWidth={4}
-              strokeLinecap="round"
-            />
-            <Circle cx={needle.x} cy={needle.y} r={7} fill={accent} />
-          </>
-        )}
-        <Circle cx={CX} cy={CY} r={5} fill={colors.lineHi} />
+        <SvgText x={12} y={H - 10} fill={colors.textHi} fontSize={11} fontFamily={LABEL_FONT} opacity={0.7}>
+          ♭ FLAT
+        </SvgText>
+        <Rect x={1} y={1} width={W - 2} height={H - 2} rx={RADIUS - 1} fill="none" stroke={inTune ? GREEN : colors.lineHi} strokeWidth={inTune ? 2.5 : 1.5} />
       </Svg>
 
-      <View style={[styles.readout, compact && styles.readoutCompact]} pointerEvents="none">
-        <Text style={[styles.note, compact && styles.noteCompact]}>{noteName}</Text>
-        <Text style={[styles.status, { color: live ? accent : colors.textLow }]}>
-          {!live ? 'Listening…' : inTune ? 'In tune' : cents! < 0 ? 'A little flat' : 'A little sharp'}
-        </Text>
-        <Text style={styles.hz}>
-          {frequencyHz ? `${frequencyHz.toFixed(1)} Hz` : '— Hz'}
-          {live ? `  ·  ${cents! > 0 ? '+' : ''}${cents!.toFixed(0)}¢` : ''}
-        </Text>
+      <View style={styles.readout} pointerEvents="none">
+        <View style={styles.pill}>
+          {!!noteName && <Text style={[styles.note, compact && styles.noteCompact]}>{noteName}</Text>}
+          <Text style={[styles.status, { color: !live ? colors.textLow : inTune ? GREEN : RED }]}>{status}</Text>
+          <Text style={styles.hz}>
+            {frequencyHz ? `${frequencyHz.toFixed(1)} Hz` : '— Hz'}
+            {live ? `  ·  ${cents! > 0 ? '+' : ''}${cents!.toFixed(0)}¢` : ''}
+          </Text>
+        </View>
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { width: '100%', aspectRatio: 300 / 175, maxHeight: 210 },
+  wrap: { width: '100%', aspectRatio: W / H, maxHeight: 210 },
   wrapCompact: { maxHeight: 148 },
-  readout: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    // Sits inside the arc rather than under it, so it never fights the scale.
-    top: '40%',
+  readout: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
+  pill: {
     alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 14,
+    backgroundColor: 'rgba(10,11,14,0.8)',
   },
-  readoutCompact: { top: '36%' },
-  note: { ...type.numeral, fontSize: 40, lineHeight: 44 },
-  noteCompact: { fontSize: 32, lineHeight: 36 },
-  status: { ...type.label, marginTop: 2, fontSize: 14 },
-  hz: { ...type.micro, marginTop: 4, letterSpacing: 0.6 },
+  note: { ...type.numeral, fontSize: 34, lineHeight: 38 },
+  noteCompact: { fontSize: 28, lineHeight: 32 },
+  status: { ...type.label, fontSize: 14 },
+  hz: { ...type.micro, marginTop: 2, letterSpacing: 0.6 },
 });
