@@ -11,6 +11,7 @@ import { handleAccountAuth } from './accounts.mjs';
 import { eraseIdentity, handlePrivacy } from './privacy.mjs';
 import { deletionPage } from './deletion.mjs';
 import { ensureTutoringTables, handleTutoring, handleAdmin } from './tutoring.mjs';
+import { ensureInstallsTable, handleInstalls } from './installs.mjs';
 
 class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -38,6 +39,7 @@ async function bodyOf(req, maximum = 1024 * 1024) {
 export async function createApplication(config, overrides = {}) {
   const db = openStore(config.dbPath);
   ensureTutoringTables(db);
+  ensureInstallsTable(db);
   const reader = overrides.reader ?? readScore;
   // Constant dummy hash makes missing-account login take the password-hash path too.
   const dummy = await hashPassword(randomUUID());
@@ -112,6 +114,7 @@ export async function createApplication(config, overrides = {}) {
         source.pipe(res); return;
       }
       if (await handleAdmin({ req, res, pathname, db, config, bodyOf, json, fail, rate, ip })) return;
+      if (await handleInstalls({ req, res, pathname, db, bodyOf, json, fail, rate, ip })) return;
       const raw = req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : '';
       const session = sessionFor(db, raw);
       if (pathname.startsWith('/api/auth/')) return await handleAccountAuth({req,res,pathname,session,db,config,bodyOf,json,fail,rate,ip,dummy,presence});

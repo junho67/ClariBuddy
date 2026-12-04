@@ -243,3 +243,17 @@ test('admin API is off without a long enough token',async t=>{
  const f=await fixture(t,{adminToken:''});
  assert.equal((await f.call('/api/admin/bookings',{token:''})).status,404);
 });
+test('installs are counted once each and shown to the admin only',async t=>{
+ const token='t'.repeat(40);const f=await fixture(t,{adminToken:token});
+ const id='0123456789abcdef0123';
+ assert.equal((await f.call('/api/installs',{method:'POST',body:{id,platform:'ios'}})).status,201);
+ assert.equal((await f.call('/api/installs',{method:'POST',body:{id,platform:'ios'}})).status,201);
+ assert.equal((await f.call('/api/installs',{method:'POST',body:{id:'fedcba9876543210fedc',platform:'android'}})).status,201);
+ assert.equal((await f.call('/api/installs',{method:'POST',body:{id:'short',platform:'ios'}})).status,400);
+ assert.equal((await f.call('/api/installs',{method:'POST',body:{id:'aaaaaaaaaaaaaaaaaaaa',platform:'windows'}})).status,400);
+ assert.equal((await f.call('/api/installs')).status,405);
+ assert.equal((await f.call('/api/admin/stats')).status,401);
+ const stats=await f.call('/api/admin/stats',{token});assert.equal(stats.status,200);
+ assert.deepEqual(stats.body.installs,{total:2,ios:1,android:1,today:2,last7Days:2});
+ assert.equal(stats.body.accounts,0);assert.equal(stats.body.bookings,0);
+});

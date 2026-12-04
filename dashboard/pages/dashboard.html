@@ -188,11 +188,29 @@ dd.note { color: var(--ink); background: rgba(255,255,255,0.04); border-left: 2p
 .toast.show { transform: translate(-50%, 0); opacity: 1; }
 .toast i { width: 8px; height: 8px; border-radius: 50%; background: var(--c, var(--green)); box-shadow: 0 0 12px var(--c, var(--green)); flex: none; }
 
+/* ---- App stats ------------------------------------------------------- */
+.stats {
+  display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 10px; margin-bottom: 22px;
+  animation: rise .8s cubic-bezier(.2,.8,.2,1) .2s both;
+}
+.stat {
+  padding: 16px 16px 14px; border-radius: 18px;
+  border: 1px solid var(--edge); background: var(--glass);
+  backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+}
+.stat .lbl { font: 600 13px/1 var(--body); color: var(--mid); }
+.stat .num { font: 700 34px/1 var(--display); margin-top: 14px; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.stat.main .num { color: var(--volt); text-shadow: 0 0 28px rgba(255,210,63,0.35); }
+.stat .sub { margin-top: 10px; font: 400 12px/1.5 var(--mono); color: var(--low); }
+.stat .sub b { color: var(--ink); font-weight: 600; }
+
 /* After the first load, redraws (a tab switch, an approval) don't replay the entrance. */
-body.ready .card, body.ready .empty, body.ready .tile, body.ready .hero { animation: none; }
+body.ready .card, body.ready .empty, body.ready .tile, body.ready .hero, body.ready .stats { animation: none; }
 
 @media (max-width: 560px) {
   .tiles { grid-template-columns: repeat(2, 1fr); }
+  .stats { grid-template-columns: 1fr 1fr; }
+  .stat.main { grid-column: 1 / -1; }
   .card { grid-template-columns: 1fr; gap: 12px; }
   .date { display: flex; align-items: baseline; gap: 10px; text-align: left; }
   .date .d { font-size: 30px; margin: 0; }
@@ -219,6 +237,12 @@ body.ready .card, body.ready .empty, body.ready .tile, body.ready .hero { animat
   <section class="hero" id="hero">
     <h1 id="headline">불러오는 중…</h1>
     <p id="next">&nbsp;</p>
+  </section>
+
+  <section class="stats" aria-label="앱 현황">
+    <div class="stat main"><div class="lbl">앱 설치</div><div class="num" id="sInstalls">–</div><div class="sub" id="sInstallsSub">&nbsp;</div></div>
+    <div class="stat"><div class="lbl">계정</div><div class="num" id="sAccounts">–</div><div class="sub">가입한 사람</div></div>
+    <div class="stat"><div class="lbl">레슨 신청</div><div class="num" id="sBookings">–</div><div class="sub">지금까지 전부</div></div>
   </section>
 
   <nav class="tiles" role="tablist" id="tiles">
@@ -387,6 +411,20 @@ async function load(quiet = false) {
   }
 }
 
+/** Installs, accounts and lesson requests so far. Failing quietly leaves dashes. */
+async function loadStats() {
+  try {
+    const res = await fetch('/api/stats', { cache: 'no-store' });
+    if (!res.ok) return;
+    const s = await res.json();
+    countTo(document.getElementById('sInstalls'), s.installs.total);
+    countTo(document.getElementById('sAccounts'), s.accounts);
+    countTo(document.getElementById('sBookings'), s.bookings);
+    document.getElementById('sInstallsSub').innerHTML =
+      'iOS <b>' + s.installs.ios + '</b> · Android <b>' + s.installs.android + '</b> · 오늘 <b>+' + s.installs.today + '</b> · 7일 <b>+' + s.installs.last7Days + '</b>';
+  } catch {}
+}
+
 function select(next) {
   tab = next;
   history.replaceState(null, '', '#' + tab);
@@ -417,15 +455,15 @@ document.getElementById('list').addEventListener('click', async (e) => {
   }
 });
 
-document.getElementById('refresh').addEventListener('click', () => load());
+document.getElementById('refresh').addEventListener('click', () => { load(); loadStats(); });
 document.getElementById('logout').addEventListener('click', async () => {
   await fetch('/api/login', { method: 'DELETE' });
   location.reload();
 });
 // New bookings show up on their own: a quiet check every two minutes while
 // the page is open and visible.
-setInterval(() => { if (document.visibilityState === 'visible') load(true); }, 120000);
-load().then(() => document.body.classList.add('ready'));
+setInterval(() => { if (document.visibilityState === 'visible') { load(true); loadStats(); } }, 120000);
+Promise.all([load(), loadStats()]).then(() => document.body.classList.add('ready'));
 </script>
 </body>
 </html>

@@ -1,4 +1,5 @@
 import { timingSafeEqual, createHash } from 'node:crypto';
+import { installStats } from './installs.mjs';
 
 /**
  * 1:1 lesson bookings.
@@ -162,6 +163,10 @@ export async function handleAdmin({ req, res, pathname, db, config, bodyOf, json
         FROM lesson_bookings b LEFT JOIN users u ON u.id=b.owner ORDER BY b.starts_at DESC LIMIT 500`)
       .all();
     json(res, 200, { bookings });
+    return true;
+  }
+  if (req.method === 'GET' && pathname === '/api/admin/stats') {
+    json(res, 200, installStats(db));
     return true;
   }
   const m = /^\/api\/admin\/bookings\/([a-z0-9]{8,40})$/.exec(pathname);

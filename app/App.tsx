@@ -20,6 +20,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { RootNavigator } from './src/navigation/RootNavigator';
 import { WEB_FRAME_WIDTH } from './src/hooks/useFrameSize';
 import { startPresence } from './src/online/presence';
+import { reportInstall } from './src/online/installs';
 import { CaptureIndicator } from './src/components/CaptureIndicator';
 import { CheerToast } from './src/components/CheerToast';
 import { XpBurstLayer } from './src/components/fx/XpBurstLayer';
@@ -56,6 +57,11 @@ export default function App() {
   // Join the practice room (no-op offline; it just keeps retrying quietly).
   useEffect(() => {
     void startPresence().catch(() => {});
+  }, []);
+
+  // Count this install once on the teacher dashboard (store builds only).
+  useEffect(() => {
+    void reportInstall();
   }, []);
 
   // Re-plan the week's practice reminders from today's state.
