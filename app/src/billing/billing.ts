@@ -163,6 +163,12 @@ export interface BillingState {
   bookings: Booking[];
   /** A redeemed school code: Plus and lessons are free while it is here. */
   school: SchoolPass | null;
+  /**
+   * When the learner tapped "Claim Plus" while Plus is free. Plus is open
+   * either way; this only decides whether the Plus screen still offers the
+   * claim, and whether the Home chip shows a check.
+   */
+  plusClaimedAt?: string;
 }
 
 const EMPTY: BillingState = { methods: [], defaultMethodId: null, plus: null, bookings: [], school: null };
@@ -223,6 +229,12 @@ export function hasPlus(state: Pick<BillingState, 'plus' | 'school'>): boolean {
  */
 export function needsPlus(tune: Pick<Tune, 'premium'>, state: Pick<BillingState, 'plus' | 'school'>): boolean {
   return PLUS_FOR_SALE && tune.premium && !hasPlus(state);
+}
+
+/** Records that this learner claimed the free Plus. */
+export async function claimPlus() {
+  await loadBilling();
+  if (!current.plusClaimedAt) await save({ ...current, plusClaimedAt: new Date().toISOString() });
 }
 
 /** Redeems a school code. Returns the school's name, or null if the code is not one. */

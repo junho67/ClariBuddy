@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -9,10 +9,12 @@ import { PayLogo } from '../components/ui/PayLogo';
 import { SongCover } from '../components/ui/SongCover';
 import { Mascot } from '../components/Mascot';
 import { SchoolCode } from '../components/SchoolCode';
+import { ClaimCelebration, type ClaimCelebrationHandle } from '../components/ClaimCelebration';
 import { PREMIUM_TUNES, TIERS, TIER_LABEL, TOTAL_TUNES, TUNES, TUNE_BY_ID } from '../data/catalog';
 import {
   BILLING_MODE,
   cancelPlus,
+  claimPlus,
   hasPlus,
   methodLabel,
   PLANS,
@@ -56,6 +58,14 @@ export function PaywallScreen({ route, navigation }: Props) {
   const [note, setNote] = useState<string | null>(null);
   const [done, setDone] = useState(false);
   const [viaSchool, setViaSchool] = useState(false);
+  const celebration = useRef<ClaimCelebrationHandle>(null);
+  /** Plus is free, but each learner claims it once, with a little ceremony. */
+  const claimed = !!billing.plusClaimedAt;
+  const claim = () => {
+    celebration.current?.play();
+    void claimPlus();
+  };
+  const browse = () => (tune ? navigation.replace('SongDetail', { songId: tune.id }) : navigation.goBack());
 
   const tune = route.params?.tuneId ? TUNE_BY_ID[route.params.tuneId] : undefined;
   const active = hasPlus(billing);
@@ -233,7 +243,7 @@ export function PaywallScreen({ route, navigation }: Props) {
 
       <View style={[styles.footer, { paddingBottom: insets.bottom + space(3) }]}>
         <Pressable
-          onPress={() => (PLUS_FREE ? (tune ? navigation.replace('SongDetail', { songId: tune.id }) : navigation.goBack()) : void buy())}
+          onPress={() => (PLUS_FREE ? (claimed ? browse() : claim()) : void buy())}
           disabled={busy}
           accessibilityRole="button"
         >
@@ -243,7 +253,7 @@ export function PaywallScreen({ route, navigation }: Props) {
                 <ActivityIndicator color={colors.onAccent} />
               ) : (
                 <Text style={styles.ctaText}>
-                  {PLUS_FREE ? (tune ? t('PLAY IT NOW') : t('BROWSE SONGS')) : method ? t('UNLOCK {n} SCORES', { n: PREMIUM_TUNES }) : t('ADD A WAY TO PAY')}
+                  {PLUS_FREE ? (!claimed ? t('CLAIM PLUS') : tune ? t('PLAY IT NOW') : t('BROWSE SONGS')) : method ? t('UNLOCK {n} SCORES', { n: PREMIUM_TUNES }) : t('ADD A WAY TO PAY')}
                 </Text>
               )}
             </View>
@@ -251,7 +261,9 @@ export function PaywallScreen({ route, navigation }: Props) {
         </Pressable>
         <Text style={styles.fine}>
           {PLUS_FREE
-            ? t('Plus is free for everyone for now. Nothing is charged.')
+            ? claimed
+              ? t('Plus is yours. It is free for now, and nothing is charged.')
+              : t('Plus is free for everyone for now. Nothing is charged.')
             : BILLING_MODE === 'test'
             ? t('Test mode: nothing is charged.')
             : t('{price} today, then the same each {period} until you cancel.', {
@@ -260,6 +272,7 @@ export function PaywallScreen({ route, navigation }: Props) {
               })}
         </Text>
       </View>
+      {PLUS_FREE && <ClaimCelebration ref={celebration} title={t('Plus is yours')} />}
     </View>
   );
 }

@@ -202,9 +202,19 @@ export function HomeScreen() {
         </View>
         <View style={styles.topStats}>
           {(PLUS_FREE || (PLUS_FOR_SALE && billing.ready && !hasPlus(billing))) && (
-            <Pressable onPress={() => nav.navigate('Paywall', { from: 'path' })} hitSlop={8} style={styles.plusChip} accessibilityLabel={t('Get Plus')}>
+            <Pressable
+              onPress={() => nav.navigate('Paywall', { from: 'path' })}
+              hitSlop={8}
+              style={styles.plusChip}
+              accessibilityLabel={billing.plusClaimedAt ? t('Plus, claimed') : t('Get Plus')}
+            >
               <Icon name="crown" size={15} color={colors.onAccent} weight={2.2} />
               <Text style={styles.plusChipText}>PLUS</Text>
+              {!!billing.plusClaimedAt && (
+                <View style={styles.plusCheck}>
+                  <Icon name="check" size={9} color="#fff" weight={4} />
+                </View>
+              )}
             </Pressable>
           )}
           <StreakFlame count={streak} lit={lit} />
@@ -531,6 +541,20 @@ const styles = StyleSheet.create({
     backgroundColor: colors.accent,
   },
   plusChipText: { fontFamily: DISPLAY, fontSize: 12, fontWeight: '800', letterSpacing: 0.6, color: colors.onAccent },
+  /** The check a claimed Plus wears on the chip's corner. */
+  plusCheck: {
+    position: 'absolute',
+    top: -5,
+    right: -5,
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: colors.success,
+    borderWidth: 2,
+    borderColor: colors.bg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 
   content: { paddingHorizontal: space(4), paddingTop: space(4), paddingBottom: space(10), gap: space(5) },
 
