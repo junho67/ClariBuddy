@@ -16,6 +16,7 @@ import { PathNode } from '../components/ui/game';
 import { Mascot } from '../components/Mascot';
 import { Meter } from '../components/ui/study';
 import { TutoringCard } from '../components/TutoringCard';
+import { refreshBookings } from '../online/tutoring';
 import { useT } from '../i18n';
 import { TabBack } from '../navigation/TabBack';
 import { colors, radius, space, type, DISPLAY } from '../theme/theme';
@@ -70,6 +71,8 @@ export function PlanScreen() {
   useFocusEffect(
     useCallback(() => {
       void reload();
+      // The teacher may have confirmed or cancelled a lesson since.
+      void refreshBookings();
     }, [reload])
   );
 

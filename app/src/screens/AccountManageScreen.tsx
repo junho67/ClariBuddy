@@ -3,7 +3,7 @@ import { Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/types';
-import { Text, TextInput } from '../components/ui/Text';
+import { PlainText as Text, TextInput } from '../components/ui/Text';
 import { ScreenHeader } from '../components/ui/ScreenHeader';
 import { PrimaryButton } from '../components/ui/PrimaryButton';
 import { RecoveryKeyNotice } from './AccountScreen';

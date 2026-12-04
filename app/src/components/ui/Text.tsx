@@ -7,7 +7,7 @@ import {
   type TextProps,
   type TextStyle,
 } from 'react-native';
-import { BODY, DISPLAY, FONT_FILES } from '../../theme/theme';
+import { BODY, DISPLAY, FONT_FILES, colors } from '../../theme/theme';
 
 /**
  * Text in the app's typefaces.
@@ -30,6 +30,16 @@ function resolve(style: TextProps['style']): TextStyle {
 
 export function Text({ style, ...rest }: TextProps) {
   return <RNText {...rest} style={[style, resolve(style)]} />;
+}
+
+/**
+ * Text for plain screens that don't style each line: readable on the app's
+ * dark background unless a color is given. `Text` itself has no color, which
+ * the browser and React Native draw as black, invisible on the dark screens.
+ */
+export function PlainText({ style, ...rest }: TextProps) {
+  const base = [{ color: colors.textHi, fontSize: 15, lineHeight: 22 }, style];
+  return <RNText {...rest} style={[base, resolve(base)]} />;
 }
 
 export function TextInput({ style, ...rest }: TextInputProps) {

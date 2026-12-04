@@ -92,9 +92,17 @@ export function MagneticDock({
         },
         onPanResponderMove: (e) => follow(e.nativeEvent.pageX),
         onPanResponderRelease: (e) => {
-          const chosen = live.current[nearest(e.nativeEvent.pageX - rowX.current)];
+          // A quick tap can end before the measurement started on grant has
+          // come back, which would read the finger against a dock at x = 0
+          // and pick a tab to the right. Measure again and choose after it.
+          const pageX = e.nativeEvent.pageX;
           rest();
-          chosen?.onPress();
+          const choose = (x: number) => {
+            rowX.current = x;
+            live.current[nearest(pageX - x)]?.onPress();
+          };
+          if (row.current) row.current.measureInWindow((x) => choose(x));
+          else choose(rowX.current);
         },
         onPanResponderTerminate: rest,
       }),
@@ -103,7 +111,7 @@ export function MagneticDock({
   );
 
   return (
-    <View ref={row} style={[styles.dock, width ? { width, padding: PAD } : { gap, padding: PAD }]} {...pan.panHandlers}>
+    <View ref={row} onLayout={() => row.current?.measureInWindow((x) => (rowX.current = x))} style={[styles.dock, width ? { width, padding: PAD } : { gap, padding: PAD }]} {...pan.panHandlers}>
       {items.map((item, i) => {
         const s = scales[i];
         const size = Animated.multiply(s, iconSize);

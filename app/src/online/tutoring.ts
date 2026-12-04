@@ -1,4 +1,4 @@
-import { applyBookingStatuses, sendPending, setBookingSender, type Booking, type LessonPayment, type LessonPrices } from '../billing/billing';
+import { applyBookingStatuses, hasBookings, sendPending, setBookingSender, type Booking, type LessonPayment, type LessonPrices } from '../billing/billing';
 import { ensureSession, request, serverConfigured } from './client';
 
 /**
@@ -32,7 +32,8 @@ export function startTutoringSync() {
   if (started) return;
   started = true;
   setBookingSender(send);
-  void sendPending();
+  // Send anything queued offline, then pull the teacher's answers.
+  void refreshBookings();
 }
 
 /**
@@ -52,7 +53,8 @@ export async function lessonInfo(): Promise<{ taken: TakenSlot[]; prices: Lesson
 
 /** Pulls the teacher's confirmations and cancellations into the device's bookings. */
 export async function refreshBookings(): Promise<void> {
-  if (!serverConfigured) return;
+  // No lessons on this device: nothing to ask, and no guest session to open.
+  if (!serverConfigured || !hasBookings()) return;
   try {
     await sendPending();
     await ensureSession();

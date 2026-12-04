@@ -325,14 +325,15 @@ export function TutoringScreen({ navigation }: Props) {
 
         <SchoolCode />
 
-        {message && (
-          <Text style={styles.message} accessibilityLiveRegion="polite">
-            {message}
-          </Text>
-        )}
       </ScrollView>
 
       <View style={[styles.footer, { paddingBottom: insets.bottom + space(3) }]}>
+        {/* Beside the button, so it is seen wherever the page is scrolled. */}
+        {message && (
+          <Text style={[styles.message, { textAlign: 'center' }]} accessibilityLiveRegion="polite">
+            {message}
+          </Text>
+        )}
         <Pressable onPress={() => void book()} disabled={busy} accessibilityRole="button">
           {({ pressed }) => (
             <View style={[styles.cta, (pressed || busy) && styles.ctaPressed]}>

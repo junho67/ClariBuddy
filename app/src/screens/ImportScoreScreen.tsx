@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { View, StyleSheet, Pressable, ScrollView, ActivityIndicator, Platform } from 'react-native';
-import { Text, TextInput } from '../components/ui/Text';
+import { PlainText, Text, TextInput } from '../components/ui/Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/types';
@@ -136,11 +136,11 @@ export function ImportScoreScreen({ navigation }: Props) {
       >
         <ScreenHeader title="Add a score" onBack={() => navigation.goBack()} />
         {pendingPages && <View style={{ padding:20, gap:12 }} accessibilityViewIsModal>
-          <Text>Send this score to AI?</Text>
-          <Text>Your selected photos or PDF will be uploaded through ClariBuddy to Anthropic PBC, a US provider, for transcription. Provider processing locations follow its data residency policies. Personal information visible on the pages will be sent too. Our server does not save the source files. Anthropic’s standard API policy generally deletes inputs and outputs within 30 days, with contractual, safety and legal exceptions. We do not promise zero provider retention. Upload only music you have permission to process. AI notes can be wrong.</Text>
-          <Pressable onPress={() => navigation.navigate('Privacy')}><Text>Read privacy policy and AI data details</Text></Pressable>
+          <PlainText style={{ fontSize: 20, fontWeight: '800' }}>Send this score to AI?</PlainText>
+          <PlainText>Your selected photos or PDF will be uploaded through ClariBuddy to Anthropic PBC, a US provider, for transcription. Provider processing locations follow its data residency policies. Personal information visible on the pages will be sent too. Our server does not save the source files. Anthropic’s standard API policy generally deletes inputs and outputs within 30 days, with contractual, safety and legal exceptions. We do not promise zero provider retention. Upload only music you have permission to process. AI notes can be wrong.</PlainText>
+          <Pressable onPress={() => navigation.navigate('Privacy')}><PlainText style={{ color: colors.accent, fontWeight: '700' }}>Read privacy policy and AI data details</PlainText></Pressable>
           <PrimaryButton label="Agree and send to Anthropic" onPress={() => void upload()} />
-          <Pressable onPress={() => setPendingPages(null)}><Text>Cancel — keep on this device</Text></Pressable>
+          <Pressable onPress={() => setPendingPages(null)}><PlainText style={{ color: colors.textMid, fontWeight: '700' }}>Cancel — keep on this device</PlainText></Pressable>
         </View>}
 
 
@@ -190,7 +190,7 @@ export function ImportScoreScreen({ navigation }: Props) {
                   sounds wrong with Edit.
                 </Text>
                 <Pressable accessibilityRole="button" onPress={()=>navigation.navigate('Support',{topic:'ai'})}>
-                  <Text>Report a problem with this AI reading</Text>
+                  <PlainText style={{ color: colors.accent, fontWeight: '700' }}>Report a problem with this AI reading</PlainText>
                 </Pressable>
               </View>
             )}

@@ -168,6 +168,9 @@ export interface BillingState {
 const EMPTY: BillingState = { methods: [], defaultMethodId: null, plus: null, bookings: [], school: null };
 
 let current: BillingState = EMPTY;
+
+/** Whether this device has booked any lesson, so asking the server for statuses is worth it. */
+export const hasBookings = () => current.bookings.length > 0;
 let loaded = false;
 let loading: Promise<BillingState> | null = null;
 const listeners = new Set<() => void>();
