@@ -1,0 +1,7 @@
+# Explicit first-install profile. No credentials or user content are accepted.
+# Use with: docker compose -f compose.yaml -f compose.setup.yaml up --build -d
+services:
+  proxy:
+    ports: !override ["80:80"]
+    volumes:
+      - ./deploy/Caddyfile.setup:/etc/caddy/Caddyfile:ro

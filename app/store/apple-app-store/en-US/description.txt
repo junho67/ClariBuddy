@@ -1,0 +1,13 @@
+Build your clarinet practice routine with ClariBuddy.
+
+Check your pitch using the microphone, practice with a metronome, follow guided lessons and track your progress. Import MusicXML and MIDI scores to practice your own music. Optionally send selected score photos or a PDF for external AI transcription after agreeing to each upload. Review the result and correct any mistakes. Use the finger-camera practice aid to explore fingerings. Pitch and camera estimates can be inaccurate and do not replace a teacher.
+
+Start core practice without an account. If you choose, create an account with an ID and password to back up your progress. Save your recovery key separately. You can pause or delete your backup, export data and delete your account in the app.
+
+Optionally join the practice room to see other participants' general practice activity. There is no free-text chat. Reporting and blocking are available.
+
+Microphone sound and finger-camera video are analyzed on your device. Accounts, backup and the practice room require an internet connection. This version has no ads, cash purchases or subscriptions.
+
+Support: Help and support in the app, or rchoi2029@gmail.com
+Privacy: https://13.54.221.243/privacy
+Account and data deletion: https://13.54.221.243/delete-account

@@ -1,0 +1,5 @@
+MediaPipe Tasks Vision 0.10.32 and Hand Landmarker model v1.
+Copyright The MediaPipe Authors. Licensed under the Apache License, Version 2.0.
+Source: https://github.com/google-ai-edge/mediapipe
+Model: https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task
+The original JavaScript notices are retained in the bundled files.

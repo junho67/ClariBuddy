@@ -1,0 +1,232 @@
+import { timingSafeEqual, createHash } from 'node:crypto';
+
+/**
+ * 1:1 lesson bookings.
+ *
+ * The app sends a booking request; the teacher is emailed, approves or
+ * rejects it on the dashboard (dashboard/, through /api/admin) or with
+ * scripts/lessons.mjs, and the app reads the status back.
+ *
+ * Statuses: requested → confirmed → completed, or rejected by the teacher,
+ * or cancelled by the learner. The app only knows requested, confirmed and
+ * cancelled, so learners are shown rejected as cancelled and completed as
+ * confirmed.
+ *
+ * Payment is a bank transfer straight to the teacher, outside the app (Apple
+ * allows this for live one-to-one services, guideline 3.1.3(d)). The price is
+ * fixed when the lesson is requested, and the teacher's account (config
+ * lessonPay) is sent only with confirmed lessons that a school code did not
+ * cover. Nothing here moves money or knows whether it was paid.
+ */
+const FOCUS = new Set(['tone', 'fingers', 'piece', 'start', 'other']);
+/** Lessons start on the hour or half hour, between these local-to-teacher UTC hours. */
+const SLOT_MS = 30 * 60000;
+/** Statuses that no longer hold a time slot. */
+const FREED = "('cancelled','rejected')";
+const ADMIN_STATUS = new Set(['requested', 'confirmed', 'rejected', 'completed']);
+const FOR_LEARNER = { rejected: 'cancelled', completed: 'confirmed' };
+const clean = (text) => String(text ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim().slice(0, 400);
+
+export function ensureTutoringTables(db) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS lesson_bookings (
+      id TEXT PRIMARY KEY, owner TEXT NOT NULL, starts_at INTEGER NOT NULL, minutes INTEGER NOT NULL,
+      focus TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'requested',
+      created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS lesson_bookings_owner ON lesson_bookings(owner);
+    CREATE INDEX IF NOT EXISTS lesson_bookings_start ON lesson_bookings(starts_at);
+  `);
+  // Where the teacher sends the video link. Added after the first version of the table.
+  const columns = new Set(db.prepare('PRAGMA table_info(lesson_bookings)').all().map((c) => c.name));
+  if (!columns.has('contact')) db.exec("ALTER TABLE lesson_bookings ADD COLUMN contact TEXT NOT NULL DEFAULT ''");
+  // Video call or in person, and the school whose code covered the lesson.
+  if (!columns.has('format')) db.exec("ALTER TABLE lesson_bookings ADD COLUMN format TEXT NOT NULL DEFAULT 'video'");
+  if (!columns.has('school')) db.exec("ALTER TABLE lesson_bookings ADD COLUMN school TEXT");
+  // The fee in won, fixed when the lesson was requested. 0 = free or no price set.
+  if (!columns.has('amount')) db.exec('ALTER TABLE lesson_bookings ADD COLUMN amount INTEGER NOT NULL DEFAULT 0');
+}
+
+/** Lesson prices in won, or null when the teacher has not set them. */
+export function lessonPrices(config) {
+  const p = config?.lessonPay;
+  return p?.price30 && p?.price60 ? { 30: p.price30, 60: p.price60 } : null;
+}
+
+/** Where to send a lesson fee, or null when the account is not set up. */
+function payee(config) {
+  const p = config?.lessonPay;
+  return p?.bank && p?.account && p?.holder ? { bank: p.bank, account: p.account, holder: p.holder } : null;
+}
+
+/** Whether [start, start+minutes) runs into another live booking. */
+function clashes(db, id, start, minutes) {
+  const end = start + minutes * 60000;
+  const rows = db.prepare(`SELECT starts_at,minutes FROM lesson_bookings WHERE id<>? AND status NOT IN ${FREED} AND starts_at<? AND starts_at>?`).all(id, end, start - 3600000);
+  return rows.some((r) => r.starts_at + r.minutes * 60000 > start);
+}
+
+export async function handleTutoring({ req, res, pathname, session, db, config, bodyOf, json, fail, rate }) {
+  if (!pathname.startsWith('/api/tutoring/')) return false;
+  const owner = session.profile_id;
+  if (req.method === 'GET' && pathname === '/api/tutoring/bookings') {
+    const rows = db.prepare('SELECT id,starts_at AS startsAt,minutes,focus,format,status,amount FROM lesson_bookings WHERE owner=? ORDER BY starts_at DESC LIMIT 50').all(owner);
+    const to = payee(config);
+    json(res, 200, {
+      bookings: rows.map(({ amount, ...r }) => {
+        const status = FOR_LEARNER[r.status] ?? r.status;
+        // The account only goes out once the teacher has said yes, and only when there is something to pay.
+        const pay = status === 'confirmed' && amount > 0 && to ? { ...to, amount } : null;
+        return { ...r, status, pay };
+      }),
+    });
+    return true;
+  }
+  if (req.method === 'GET' && pathname === '/api/tutoring/taken') {
+    // Start times that are already spoken for, so the app can grey them out. No names.
+    const now = Date.now();
+    const rows = db.prepare(`SELECT starts_at AS startsAt,minutes FROM lesson_bookings WHERE status NOT IN ${FREED} AND starts_at>? AND starts_at<? ORDER BY starts_at`).all(now - 3600000, now + 45 * 86400000);
+    json(res, 200, { taken: rows, prices: lessonPrices(config), currency: 'KRW' });
+    return true;
+  }
+  if (req.method === 'POST' && pathname === '/api/tutoring/bookings') {
+    rate(`lessons:${owner}`, 20, 86400000);
+    const b = await bodyOf(req, 8192);
+    const start = Date.parse(b.startsAt);
+    if (typeof b.id !== 'string' || !/^[a-z0-9]{8,40}$/.test(b.id)) fail(400, 'Invalid booking.');
+    if (!Number.isFinite(start) || start % SLOT_MS !== 0) fail(400, 'Choose a start time on the hour or half hour.');
+    if (b.minutes !== 30 && b.minutes !== 60) fail(400, 'Lessons are 30 or 60 minutes.');
+    if (!FOCUS.has(b.focus)) fail(400, 'Choose what the lesson is about.');
+    const contact = clean(b.contact).slice(0, 120);
+    const format = b.format === 'in-person' ? 'in-person' : 'video';
+    const school = typeof b.school === 'string' && b.school.trim() ? clean(b.school).slice(0, 80) : null;
+    const cancelling = b.status === 'cancelled';
+    const now = Date.now();
+    const existing = db.prepare('SELECT owner,status FROM lesson_bookings WHERE id=?').get(b.id);
+    if (existing && existing.owner !== owner) fail(403, 'This booking belongs to someone else.');
+    if (cancelling) {
+      if (existing) db.prepare("UPDATE lesson_bookings SET status='cancelled',updated_at=? WHERE id=?").run(now, b.id);
+      json(res, 200, { id: b.id, status: 'cancelled' });
+      return true;
+    }
+    if (existing) {
+      json(res, 200, { id: b.id, status: FOR_LEARNER[existing.status] ?? existing.status });
+      return true;
+    }
+    if (start < now + 3600000) fail(400, 'Choose a time at least an hour from now.');
+    if (start > now + 45 * 86400000) fail(400, 'Lessons can be booked up to six weeks ahead.');
+    if (contact.length < 3) fail(400, 'Tell your teacher how to reach you.');
+    const amount = school ? 0 : lessonPrices(config)?.[b.minutes] ?? 0;
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      if (clashes(db, b.id, start, b.minutes)) { db.exec('ROLLBACK'); fail(409, 'That time was just taken. Please choose another.'); }
+      db.prepare('INSERT INTO lesson_bookings(id,owner,starts_at,minutes,focus,format,school,note,contact,status,amount,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
+        .run(b.id, owner, start, b.minutes, b.focus, format, school, clean(b.note), contact, 'requested', amount, now, now);
+      db.exec('COMMIT');
+    } catch (e) {
+      try { db.exec('ROLLBACK'); } catch { /* already rolled back */ }
+      throw e;
+    }
+    // The learner's account ID, when they are signed in (guests have none).
+    const account = session.user_id ? db.prepare('SELECT username FROM users WHERE id=?').get(session.user_id)?.username ?? null : null;
+    if (config) void notifyTeacher(config, { id: b.id, startsAt: start, minutes: b.minutes, focus: b.focus, format, school, note: clean(b.note), contact, account, amount });
+    json(res, 201, { id: b.id, status: 'requested', amount });
+    return true;
+  }
+  return false;
+}
+
+// ---------------------------------------------------------------------------
+// Teacher dashboard API
+// ---------------------------------------------------------------------------
+
+const sha = (text) => createHash('sha256').update(String(text)).digest();
+
+/**
+ * /api/admin/*, for the teacher dashboard. Authorised by ADMIN_TOKEN rather
+ * than a learner session, and checked before any session lookup. Returns
+ * false for every other path.
+ */
+export async function handleAdmin({ req, res, pathname, db, config, bodyOf, json, fail, rate, ip }) {
+  if (!pathname.startsWith('/api/admin/')) return false;
+  if (!config.adminToken) fail(404, 'Not found.');
+  const raw = req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : '';
+  if (!timingSafeEqual(sha(raw), sha(config.adminToken))) {
+    rate(`admin-fail:${ip}`, 20, 3600000);
+    fail(401, 'Not authorised.');
+  }
+  if (req.method === 'GET' && pathname === '/api/admin/bookings') {
+    const bookings = db
+      .prepare(`SELECT b.id,b.starts_at AS startsAt,b.minutes,b.focus,b.format,b.school,b.note,b.contact,b.status,b.amount,
+          b.created_at AS createdAt,b.updated_at AS updatedAt,u.username AS account
+        FROM lesson_bookings b LEFT JOIN users u ON u.id=b.owner ORDER BY b.starts_at DESC LIMIT 500`)
+      .all();
+    json(res, 200, { bookings });
+    return true;
+  }
+  const m = /^\/api\/admin\/bookings\/([a-z0-9]{8,40})$/.exec(pathname);
+  if (req.method === 'POST' && m) {
+    const b = await bodyOf(req, 1024);
+    if (!ADMIN_STATUS.has(b.status)) fail(400, 'Unknown status.');
+    const row = db.prepare('SELECT status FROM lesson_bookings WHERE id=?').get(m[1]);
+    if (!row) fail(404, 'Booking not found.');
+    if (row.status === 'cancelled') fail(409, 'The learner cancelled this lesson.');
+    db.prepare('UPDATE lesson_bookings SET status=?,updated_at=? WHERE id=?').run(b.status, Date.now(), m[1]);
+    json(res, 200, { id: m[1], status: b.status });
+    return true;
+  }
+  fail(404, 'Not found.');
+}
+
+// ---------------------------------------------------------------------------
+// New-booking email
+// ---------------------------------------------------------------------------
+
+const FOCUS_KO = { tone: '소리', fingers: '운지', piece: '곡 연습', start: '처음 시작', other: '기타' };
+/** The contact field holds an email address or a messenger name; only the former can be replied to. */
+export const isEmail = (t) => /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]{2,}$/.test(String(t));
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+/** Emails the teacher about a new request. Never throws: a failed email must not fail the booking. */
+export async function notifyTeacher(config, b) {
+  if (!config.resendKey || !config.lessonNotifyEmail) return;
+  const when = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'full', timeStyle: 'short' }).format(new Date(b.startsAt));
+  const link = config.dashboardUrl ? `${config.dashboardUrl}/#pending` : '';
+  const rows = [
+    ['시간', `${when} (한국 시간)`],
+    ['길이', `${b.minutes}분`],
+    ['방식', b.format === 'in-person' ? '대면' : '화상'],
+    ['내용', FOCUS_KO[b.focus] ?? b.focus],
+    ['학생 이메일', b.contact],
+    ['계정 ID', b.account ?? '게스트 (계정 없음)'],
+    ...(b.school ? [['학교 코드', b.school]] : []),
+    ...(b.amount ? [['레슨비', `${b.amount.toLocaleString('ko-KR')}원 (확정 후 계좌이체)`]] : []),
+    ...(b.note ? [['메모', b.note]] : []),
+  ];
+  const html = `<div style="font:16px/1.6 -apple-system,system-ui,sans-serif;color:#18181b;max-width:520px">
+<h2 style="margin:0 0 12px">새 레슨 신청이 들어왔어요</h2>
+<table style="border-collapse:collapse">${rows.map(([k, v]) => `<tr><td style="padding:4px 16px 4px 0;color:#71717a;white-space:nowrap">${k}</td><td style="padding:4px 0">${k === '학생 이메일' && isEmail(v) ? `<a href="mailto:${esc(v)}">${esc(v)}</a>` : esc(v)}</td></tr>`).join('')}</table>
+${isEmail(b.contact) ? '<p style="margin:12px 0 0;color:#71717a;font-size:14px">이 메일에 답장하면 학생에게 바로 갑니다.</p>' : ''}
+${link ? `<p style="margin:24px 0"><a href="${esc(link)}" style="background:#FFD23F;color:#111;padding:12px 20px;border-radius:10px;text-decoration:none;font-weight:700">대시보드에서 승인하기</a></p>` : ''}
+</div>`;
+  const text = `새 레슨 신청\n\n${rows.map(([k, v]) => `${k}: ${v}`).join('\n')}${link ? `\n\n승인하기: ${link}` : ''}`;
+  try {
+    const r = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${config.resendKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        from: config.mailFrom,
+        to: [config.lessonNotifyEmail],
+        ...(isEmail(b.contact) ? { reply_to: b.contact } : {}),
+        subject: `[ClariBuddy] 레슨 신청: ${when}`,
+        html,
+        text,
+      }),
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!r.ok) console.error(`Lesson email failed: HTTP ${r.status} ${(await r.text().catch(() => '')).slice(0, 300)}`);
+    else console.log(`Lesson email sent for booking ${b.id}`);
+  } catch (e) {
+    console.error(`Lesson email failed: ${e?.message ?? e}`);
+  }
+}

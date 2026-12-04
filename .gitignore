@@ -39,3 +39,32 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# Split app/server layout
+app/ios/
+app/android/
+app/.expo/
+app/dist/
+server/data/
+server/backups/
+server/public/vision/*.task
+**/.env
+**/.env.*
+!**/.env.example
+**/*.sqlite*
+**/node_modules/
+app/dist*/
+
+# Store signing and submission credentials
+**/credentials/
+**/credentials.json
+**/*-service-account.json
+**/*.keystore
+
+# Android build artifacts
+app/artifacts/
+
+__pycache__/
+
+# Teacher dashboard token (secret)
+.admin_token

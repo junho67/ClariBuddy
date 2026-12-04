@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "instruction": "Record ownership or redistribution evidence for these pre-existing assets before an App Store release. Do not mark approved without checking the source license and any attribution obligations.",
+  "items": [
+    {
+      "id": "brand-art",
+      "files": [
+        "assets/icon.png",
+        "assets/favicon.png",
+        "assets/android-icon-foreground.png",
+        "assets/android-icon-background.png",
+        "assets/android-icon-monochrome.png",
+        "assets/mascot/squirrel.png"
+      ],
+      "status": "owner-verification-required",
+      "source": "Pre-existing project art; provenance not supplied",
+      "evidence": ""
+    },
+    {
+      "id": "reference-models",
+      "files": [
+        "assets/clarinet.glb",
+        "assets/hand.glb",
+        "src/three/clarinetPage.ts"
+      ],
+      "status": "owner-verification-required",
+      "source": "Pre-existing imported model and generated page; verify original author, license and attribution",
+      "evidence": ""
+    },
+    {
+      "id": "repertoire",
+      "files": [
+        "src/data/repertoire.ts",
+        "src/data/library.ts"
+      ],
+      "status": "owner-verification-required",
+      "source": "Verify the source of the transcriptions and arrangements, as well as the composition rights in the intended release countries",
+      "evidence": ""
+    },
+    {
+      "id": "adapted-ui",
+      "files": [
+        "src/components/Bookshelf3D.tsx",
+        "src/components/ui/MagneticDock.tsx",
+        "src/screens/CollectionScreen.tsx"
+      ],
+      "status": "verified",
+      "source": "Componentry by Harsh Jadhav, MIT",
+      "evidence": "https://github.com/harshjdhv/componentry/blob/main/LICENSE; downloaded 2026-11-05; full notice bundled in assets/licenses/componentry-MIT.txt and in-app Credits; SHA-256 bc600731e5efb47721989e2ca834302a01093b4a8370d4d9b5bf153bcfc340f0"
+    },
+    {
+      "id": "song-catalog",
+      "files": [
+        "src/generated/catalog.ts",
+        "scripts/catalog/classics.mjs"
+      ],
+      "status": "owner-verification-required",
+      "source": "Built by scripts/catalog/build-catalog.mjs from three sources: (1) OpenScore Lieder Corpus, CC0 1.0 (https://github.com/OpenScore/Lieder), vocal lines only, composers who died in or before 1955; (2) Open Hymnal Project (http://openhymnal.org), only tunes whose entry is marked public domain and whose composer died in or before 1955, soprano line only; (3) well-known traditional and out-of-copyright melodies typed in by hand (classics.mjs). Melodies are excerpted and transposed for clarinet.",
+      "evidence": "Downloaded 2026-11-14. Lieder LICENSE.txt is CC0 1.0 Universal. Open Hymnal marks each included tune 'copyright: public domain'. Before release: spot-check the hand-typed melodies against a printed source, and confirm public-domain status in each country you ship to (the life+70 cut-off used here is 1955)."
+    },
+    {
+      "id": "song-covers",
+      "files": [
+        "src/generated/coverIcons.ts",
+        "scripts/catalog/build-cover-icons.mjs"
+      ],
+      "status": "verified",
+      "source": "Song covers are drawn from Material Design Icons (@mdi/js, Pictogrammers Free License, Apache-2.0 for the icons), picked by keywords in each title. Only the icons used are copied into src/generated/coverIcons.ts; the licence is in the in-app credits.",
+      "evidence": "node_modules/@mdi/js/LICENSE, version 7.4.47."
+    }
+  ]
+}

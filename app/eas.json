@@ -1,0 +1,51 @@
+{
+  "cli": {
+    "version": ">= 18.0.0",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal"
+    },
+    "preview": {
+      "distribution": "internal",
+      "environment": "preview",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://13.54.221.243",
+        "EXPO_PUBLIC_SUPPORT_EMAIL": "rchoi2029@gmail.com",
+        "EXPO_PUBLIC_OPERATOR_NAME": "최찬석",
+        "ANDROID_PACKAGE_NAME": "com.claribuddy"
+      }
+    },
+    "production": {
+      "environment": "production",
+      "autoIncrement": true,
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "env": {
+        "CLARIBUDDY_RELEASE": "1",
+        "EXPO_PUBLIC_API_URL": "https://13-54-221-243.sslip.io",
+        "EXPO_PUBLIC_SUPPORT_EMAIL": "rchoi2029@gmail.com",
+        "EXPO_PUBLIC_OPERATOR_NAME": "최찬석",
+        "ANDROID_PACKAGE_NAME": "com.claribuddy",
+        "IOS_BUNDLE_IDENTIFIER": "com.claribuddy"
+      },
+      "ios": {
+        "simulator": false
+      }
+    }
+  },
+  "submit": {
+    "production": {
+      "android": {
+        "track": "internal",
+        "releaseStatus": "draft"
+      }
+    }
+  }
+}

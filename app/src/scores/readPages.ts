@@ -1,0 +1,96 @@
+import { Platform } from 'react-native';
+import { API_URL, POLICY_VERSION, ensureSession, request } from '../online/client';
+import * as DocumentPicker from 'expo-document-picker';
+import * as ImagePicker from 'expo-image-picker';
+import { File as FsFile } from 'expo-file-system';
+import { visionToRaw, type VisionScore } from './vision';
+import { ScoreImportError, type RawScore } from './types';
+import type { PickedScore } from './pickScore';
+import { imageMediaType } from './imageFormat';
+
+/**
+ * Photos and PDFs of sheet music, read by the score reader server
+ * (server/omr-server.mjs), which asks Claude to transcribe them.
+ */
+
+export interface Page {
+  mediaType: string;
+  /** Base64, no data: prefix. */
+  data: string;
+}
+
+export interface PickedPages {
+  fileName: string;
+  pages: Page[];
+}
+
+const MAX_PAGES = 10;
+/** All online features use the same production API. */
+export function readerUrl(): string { return API_URL; }
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(bin);
+}
+
+async function webBase64(uri: string): Promise<string> {
+  const res = await fetch(uri);
+  return bytesToBase64(new Uint8Array(await res.arrayBuffer()));
+}
+
+/** Photos of pages. `camera` takes one; otherwise several from the library, in the order tapped. */
+export async function pickPhotos(camera: boolean): Promise<PickedPages | null> {
+  if (camera) {
+    const perm = await ImagePicker.requestCameraPermissionsAsync();
+    if (!perm.granted) throw new ScoreImportError('Camera access is off. Turn it on in Settings to photograph a score.');
+  }
+  const options: ImagePicker.ImagePickerOptions = {
+    mediaTypes: ['images'],
+    // Below 1, iOS re-encodes to JPEG, which the reader accepts and keeps
+    // pages under its size limit.
+    quality: 0.7,
+    base64: Platform.OS !== 'web',
+    allowsMultipleSelection: !camera,
+    selectionLimit: MAX_PAGES,
+    orderedSelection: true,
+  };
+  const result = camera ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
+  if (result.canceled || !result.assets.length) return null;
+
+  const pages: Page[] = [];
+  for (const a of result.assets.slice(0, MAX_PAGES)) {
+    const data = a.base64 ?? (await webBase64(a.uri));
+    const mediaType=imageMediaType(data);
+    if(!mediaType)throw new ScoreImportError('This photo could not be converted to a supported image. Choose a JPEG or PNG, or take the photo in the app.');
+    pages.push({ mediaType, data });
+  }
+  const first = result.assets[0];
+  const fileName = first.fileName ?? (camera ? 'Photo' : 'Photos');
+  return { fileName: pages.length > 1 ? `${pages.length} photos` : fileName, pages };
+}
+
+export async function pickPdf(): Promise<PickedPages | null> {
+  const result = await DocumentPicker.getDocumentAsync({ type: 'application/pdf', copyToCacheDirectory: true });
+  if (result.canceled || !result.assets?.length) return null;
+  const asset = result.assets[0];
+  const data =
+    Platform.OS === 'web' && asset.file
+      ? bytesToBase64(new Uint8Array(await asset.file.arrayBuffer()))
+      : await new FsFile(asset.uri).base64();
+  return { fileName: asset.name, pages: [{ mediaType: 'application/pdf', data }] };
+}
+
+/** Sends pages to the reader. Takes from a few seconds to a minute or more for a long score. */
+export async function readPages(picked: PickedPages): Promise<PickedScore> {
+  try {
+    const session = await ensureSession();
+    const body = await request<VisionScore>('/api/read', {
+      method:'POST', token:session.token, timeout:125000,
+      body:{ pages:picked.pages, aiConsentVersion:POLICY_VERSION },
+    });
+    return { fileName:picked.fileName, score:visionToRaw(body) };
+  } catch(e) { throw new ScoreImportError(e instanceof Error ? e.message : 'Could not read the score. Please try again.'); }
+}

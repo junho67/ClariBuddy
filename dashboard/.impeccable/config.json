@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "dark-glow",
+        "value": "*",
+        "files": [
+          "dashboard/pages/login.html"
+        ],
+        "createdAt": "2026-11-14T14:54:09.518Z",
+        "reason": "user asked for a dramatic, futuristic look; glows are the intended style"
+      }
+    ]
+  }
+}

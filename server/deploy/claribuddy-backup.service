@@ -1,0 +1,10 @@
+[Unit]
+Description=ClariBuddy consistent SQLite backup
+Requires=claribuddy.service
+After=claribuddy.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/claribuddy/current
+ExecStart=/usr/bin/docker compose -p claribuddy -f compose.yaml -f compose.ip.yaml exec -T api npm run backup
+TimeoutStartSec=120

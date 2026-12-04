@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+const root=fileURLToPath(new URL('../',import.meta.url));
+const c=JSON.parse(execFileSync(process.execPath,[root+'node_modules/expo/bin/cli','config','--type','introspect','--json'],{cwd:root,encoding:'utf8',maxBuffer:8*1024*1024}));
+const m=c._internal.modResults.android.manifest.manifest,permissions=m['uses-permission']??[];
+const has=name=>permissions.some(p=>p.$['android:name']==='android.permission.'+name&&p.$['tools:node']!=='remove');
+const blocked=name=>permissions.some(p=>p.$['android:name']==='android.permission.'+name&&p.$['tools:node']==='remove');
+for(const name of ['CAMERA','RECORD_AUDIO'])assert.ok(has(name),`${name} missing`);
+for(const name of ['READ_PHONE_STATE','BLUETOOTH_CONNECT','READ_MEDIA_IMAGES','READ_MEDIA_VIDEO','READ_EXTERNAL_STORAGE','WRITE_EXTERNAL_STORAGE','FOREGROUND_SERVICE_MICROPHONE','SYSTEM_ALERT_WINDOW','USE_EXACT_ALARM'])assert.ok(blocked(name),`${name} must be blocked`);
+const app=m.application[0];assert.equal(app.$['android:usesCleartextTraffic'],'false');assert.equal(app.$['android:allowBackup'],'false');
+assert.ok(app.service.some(s=>s.$['android:name']==='net.siteed.audiostudio.AudioRecordingService'&&s.$['tools:node']==='remove'));
+console.log('PASS Android source manifest: scoped camera/microphone, restricted permissions removed, no background audio service, no cleartext or OS backup. Verify the final merged AAB manifest after signing.');

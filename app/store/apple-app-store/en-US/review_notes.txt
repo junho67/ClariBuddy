@@ -1,0 +1,24 @@
+ClariBuddy is a clarinet practice app. Core practice is available without an account.
+
+Getting started:
+Complete or skip the welcome tutorial, select a clarinet and choose a practice goal. Use the Home, Drills, Songs and Stats tabs to explore the app.
+
+Reviewer login:
+Open Stats > Settings > Log in. Enter the dedicated reviewer credentials supplied in App Store Connect's private Sign-in information fields. No email verification, phone number, OTP or two-factor authentication is required for the app account.
+
+Accounts and data:
+Open Stats > Settings > Account, backups and deletion to pause backup, delete the cloud copy, export data or delete an account. Account deletion requires re-entering the account password and removes the account and associated live server data. Recovery uses a saved one-time recovery key rather than email.
+
+Permissions and AI:
+The microphone is used for on-device pitch feedback, and the finger camera analyzes video on the device. Audio and finger-camera video are not uploaded for analysis. The app stops capture when the relevant screen is left or the app enters the background.
+Photo/PDF score transcription is optional. Import a score and choose a photo or PDF, then read and accept the disclosure before sending it to Anthropic through our server. Each upload requires agreement to external AI processing. Review and edit the resulting notes before practicing. Recognition can be inaccurate and has daily usage limits. MusicXML and MIDI import do not require AI upload.
+
+Practice room:
+Joining is optional and requires agreement before sharing a generated nickname, avatar and general practice status. Leave to stop sharing. There is no free-text chat. Participants can be reported and blocked.
+
+Support and business model:
+Private support requests and replies are available in Help and support. This version has no ads, subscriptions or in-app purchases. XP and cosmetic rewards are earned through practice and have no cash value.
+
+Privacy: https://13-54-221-243.sslip.io/privacy
+Support: https://13-54-221-243.sslip.io/support
+Account deletion: https://13-54-221-243.sslip.io/delete-account

@@ -1,0 +1,19 @@
+{$DOMAIN} {
+    encode zstd gzip {
+        match {
+            header Content-Type application/wasm*
+            header Content-Type application/octet-stream*
+            header Content-Type application/json*
+            header Content-Type text/*
+        }
+    }
+    # No access log: request metadata, reset links and credentials are not logged.
+    request_body {
+        max_size 31MB
+    }
+    reverse_proxy api:8787 {
+        transport http {
+            response_header_timeout 130s
+        }
+    }
+}

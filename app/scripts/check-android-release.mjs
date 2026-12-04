@@ -1,0 +1,25 @@
+import {readFileSync,existsSync} from 'node:fs';
+import {createRequire} from 'node:module';
+import {fileURLToPath} from 'node:url';
+import {dirname,join} from 'node:path';
+const require=createRequire(import.meta.url),root=dirname(dirname(fileURLToPath(import.meta.url)));
+const {getConfig}=require('expo/config');
+const {exp}=getConfig(root,{skipSDKVersionRequirement:true});
+const eas=JSON.parse(readFileSync(join(root,'eas.json'),'utf8'));
+const rights=JSON.parse(readFileSync(join(root,'assets/rights.json'),'utf8'));
+const env={...eas.build.production.env,...process.env};let failed=0;
+function check(label,ok,detail=''){console.log(`${ok?'PASS':'NEEDED'} ${label}${detail?': '+detail:''}`);if(!ok)failed++;}
+const applicationId=env.ANDROID_PACKAGE_NAME??exp.android?.package;
+check('Permanent Android package name',!!applicationId&&/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/.test(applicationId)&&!applicationId.startsWith('com.example.')&&!applicationId.startsWith('com.anonymous.'));
+check('Production HTTPS API',/^https:\/\//.test(env.EXPO_PUBLIC_API_URL??'')&&!/localhost|example\.com/.test(env.EXPO_PUBLIC_API_URL));
+check('Public support contact',!!env.EXPO_PUBLIC_SUPPORT_EMAIL&&!env.EXPO_PUBLIC_SUPPORT_EMAIL.endsWith('@example.com'));
+check('Google Play AAB profile',eas.build.production.android?.buildType==='app-bundle');
+check('Upload defaults to internal draft',eas.submit.production.android?.track==='internal'&&eas.submit.production.android?.releaseStatus==='draft');
+const project=process.env.EAS_PROJECT_ID??exp.extra?.eas?.projectId;
+check('EAS project connection',!!project,'Connect the owner project before a cloud build');
+for(const item of rights.items)check(`Asset redistribution evidence (${item.id})`,item.status==='verified'&&!!item.evidence);
+check('Bundled offline hand model',existsSync(join(root,'assets/vision/hand.task')));
+const versions=readFileSync(join(root,'node_modules/react-native/gradle/libs.versions.toml'),'utf8');
+check('Installed Android target SDK >= 36',Number(versions.match(/targetSdk\s*=\s*"(\d+)"/)?.[1])>=36);
+console.log('This checks source configuration only. A signed AAB, merged release manifest, native library page alignment, device tests and Play Console checks are still required.');
+process.exitCode=failed?1:0;

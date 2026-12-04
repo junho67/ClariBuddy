@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+const root=fileURLToPath(new URL('../',import.meta.url));
+const c=JSON.parse(execFileSync(process.execPath,[root+'node_modules/expo/bin/cli','config','--type','introspect','--json'],{cwd:root,encoding:'utf8',maxBuffer:8*1024*1024,env:{...process.env,CLARIBUDDY_TARGET_PLATFORM:'ios'}}));
+const p=c._internal.modResults.ios.infoPlist;
+assert.equal(c.ios.bundleIdentifier,'com.claribuddy');
+assert.ok(p.NSCameraUsageDescription&&p.NSMicrophoneUsageDescription);
+assert.equal(p.NSAppTransportSecurity?.NSAllowsArbitraryLoads,false);
+assert.equal(p.ITSAppUsesNonExemptEncryption,false);
+assert.ok(!(p.UIBackgroundModes??[]).includes('audio'));
+assert.ok(!p.NSPhotoLibraryAddUsageDescription);
+assert.ok(!c._internal.modResults.ios.entitlements['aps-environment']);
+const privacy=c.ios.privacyManifests;assert.equal(privacy.NSPrivacyTracking,false);
+for(const type of ['UserID','ProductInteraction','OtherUserContent','PhotosorVideos','CustomerSupport'])assert.ok(privacy.NSPrivacyCollectedDataTypes.some(t=>t.NSPrivacyCollectedDataType==='NSPrivacyCollectedDataType'+type));
+console.log('PASS iOS source configuration: bundle ID, purpose strings, HTTPS, foreground capture, privacy declarations and OS-only encryption flag. Verify the signed IPA and SDK privacy manifests before submission.');

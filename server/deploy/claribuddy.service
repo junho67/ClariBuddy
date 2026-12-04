@@ -1,0 +1,17 @@
+[Unit]
+Description=ClariBuddy API and HTTPS proxy
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/claribuddy/current
+ExecStart=/usr/bin/docker compose -p claribuddy -f compose.yaml -f compose.ip.yaml up -d --wait --wait-timeout 120
+ExecStop=/usr/bin/docker compose -p claribuddy -f compose.yaml -f compose.ip.yaml stop
+TimeoutStartSec=180
+TimeoutStopSec=180
+
+[Install]
+WantedBy=multi-user.target

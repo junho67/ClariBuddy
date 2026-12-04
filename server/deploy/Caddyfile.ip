@@ -1,0 +1,43 @@
+# Keep the public IP endpoint for existing Android releases and public links.
+{
+    default_sni {$DOMAIN}
+}
+
+(claribuddy_api) {
+    encode zstd gzip {
+        match {
+            header Content-Type application/wasm*
+            header Content-Type application/octet-stream*
+            header Content-Type application/json*
+            header Content-Type text/*
+        }
+    }
+    request_body {
+        max_size 31MB
+    }
+    reverse_proxy api:8787 {
+        transport http {
+            response_header_timeout 130s
+        }
+    }
+}
+
+{$DOMAIN} {
+    import claribuddy_api
+    tls {
+        issuer acme {
+            dir https://acme-v02.api.letsencrypt.org/directory
+            profile shortlived
+        }
+    }
+}
+
+# Use an IP-based public DNS name for DNS64/NAT64-friendly connections.
+{$API_DOMAIN:13-54-221-243.sslip.io} {
+    import claribuddy_api
+    tls {
+        issuer acme {
+            dir https://acme-v02.api.letsencrypt.org/directory
+        }
+    }
+}
