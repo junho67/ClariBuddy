@@ -59,6 +59,10 @@ export type RootStackParamList = {
   /** Fingering reference and the 3D instrument. */
   InstrumentCourse: undefined;
   Metronome: undefined;
+  /** A tuner for the learner's clarinet. */
+  Tuner: undefined;
+  /** First play of the day: tune, a few short drills, then ready. `drillId` is what Start practicing opens after. */
+  WarmUp: { drillId?: string } | undefined;
   /** Sustained-note measurement; opened for the tone drills. */
   LongTone: { drillId?: string; note?: string } | undefined;
   Assembly: undefined;

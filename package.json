@@ -4,6 +4,6 @@
   "scripts": {
     "start": "npm --prefix app start",
     "server": "npm --prefix server start",
-    "test": "npm --prefix server test && npm --prefix app run test:accounts && npm --prefix app run typecheck && npm --prefix app run test:repertoire && npm --prefix app run test:fingers"
+    "test": "npm --prefix server test && npm --prefix app run test:accounts && npm --prefix app run typecheck && npm --prefix app run test:repertoire && npm --prefix app run test:fingers && npm --prefix app run test:tuning"
   }
 }

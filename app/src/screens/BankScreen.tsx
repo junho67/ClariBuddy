@@ -8,6 +8,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/types';
 import { openItem } from '../navigation/openItem';
 import { useLocalState } from '../storage/useLocalState';
+import { loadWarmUpDay, warmedUpToday } from '../storage/warmup';
 import { DRILLS, type Drill } from '../data/drills';
 import { FINGERING_BY_NOTE } from '../data/fingerings';
 import { learnedNotes } from '../data/unlocks';
@@ -122,6 +123,9 @@ const SHAPE_LABEL: Record<Shape, string> = {
 const ART_GLYPH = { staccato: '•', accent: '>', tenuto: '—' } as const;
 const DYN_FONT = Platform.select({ ios: 'Georgia', android: 'serif', default: 'Georgia, serif' });
 
+/** The tuner tile's darker underside. */
+const SKY_EDGE = '#2F74C6';
+
 const distinct = (notes: string[]) => [...new Set(notes)];
 const short = (n: string) => FINGERING_BY_NOTE[n]?.label ?? n;
 /** 0 to 4 steps up the mastery ladder. */
@@ -130,7 +134,8 @@ const rung = (m: Mastery) => MASTERY_ORDER.indexOf(m);
 /**
  * Drills, as a practice hub.
  *
- * One card on top says what to practice next and why: a drill that went
+ * Two tiles open a session: the tuner, and the first play of the day (tune,
+ * a few short drills, then ready). Under them, one card says what to practice next and why: a drill that went
  * wrong last time, else something new, else one clean run from mastered.
  * Under it, every skill is a tile with a ring that fills as its drills are
  * mastered; tap a tile to open its drills as a row of cards, each drawn as
@@ -143,12 +148,15 @@ export function BankScreen() {
   const { width } = useFrameSize();
   const { state, reload } = useLocalState();
   const [open, setOpen] = useState<string | null>(null);
+  const [warmDay, setWarmDay] = useState<string | null>(null);
 
   useFocusEffect(
     useCallback(() => {
       void reload();
+      void loadWarmUpDay().then(setWarmDay);
     }, [reload])
   );
+  const ready = warmedUpToday(warmDay);
 
   const learned = useMemo(() => learnedNotes(state.attempts, state.level), [state.attempts, state.level]);
   const mastery = useCallback((d: Drill): Mastery => masteryOf(state.attempts[d.id]), [state.attempts]);
@@ -191,6 +199,47 @@ export function BankScreen() {
             {mastered}/{DRILLS.length}
           </Text>
         </View>
+      </View>
+
+      {/* Start of a session: the tuner, or the whole first-play warm-up. */}
+      <View style={styles.row}>
+        <Pressable onPress={() => nav.navigate('Tuner')} accessibilityRole="button" accessibilityLabel={t('Tuning')}>
+          {({ pressed }) => (
+            <View style={[styles.startTile, { width: tileW, backgroundColor: colors.sky, borderBottomColor: SKY_EDGE }, pressed && styles.tilePressed]}>
+              <View style={styles.startIcon}>
+                <Icon name="mic" size={22} color={colors.onAccent} weight={2.2} />
+              </View>
+              <View>
+                <Text style={styles.tileTitle}>Tuning</Text>
+                <Text style={styles.startSub}>Check your pitch</Text>
+              </View>
+            </View>
+          )}
+        </Pressable>
+        <Pressable
+          onPress={() => nav.navigate('WarmUp', { drillId: pick?.drill.id })}
+          accessibilityRole="button"
+          accessibilityLabel={t('First play today')}
+        >
+          {({ pressed }) => (
+            <View
+              style={[
+                styles.startTile,
+                { width: tileW },
+                ready ? { backgroundColor: colors.success, borderBottomColor: colors.successEdge } : { backgroundColor: colors.accent, borderBottomColor: colors.accentEdge },
+                pressed && styles.tilePressed,
+              ]}
+            >
+              <View style={styles.startIcon}>
+                <Icon name={ready ? 'check' : 'breath'} size={22} color={colors.onAccent} weight={2.4} />
+              </View>
+              <View>
+                <Text style={styles.tileTitle}>First play today</Text>
+                <Text style={styles.startSub}>{ready ? 'Ready for today' : 'Tune · Drills · Ready'}</Text>
+              </View>
+            </View>
+          )}
+        </Pressable>
       </View>
 
       {/* What to do next. */}
@@ -576,6 +625,10 @@ const styles = StyleSheet.create({
   section: { gap: space(3) },
   sectionTitle: { fontFamily: DISPLAY, fontSize: 21, fontWeight: '800', color: colors.textHi },
   row: { flexDirection: 'row', gap: space(3) },
+
+  startTile: { height: 128, padding: space(4), borderRadius: radius.xl, borderBottomWidth: 6, justifyContent: 'space-between' },
+  startIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(17,17,17,0.12)', alignItems: 'center', justifyContent: 'center' },
+  startSub: { fontSize: 13, fontWeight: '700', color: 'rgba(17,17,17,0.66)', marginTop: 2 },
 
   tile: { height: 156, padding: space(4), borderRadius: radius.xl, borderBottomWidth: 6, justifyContent: 'space-between' },
   tileLocked: { backgroundColor: colors.card, borderBottomColor: colors.lockedEdge },

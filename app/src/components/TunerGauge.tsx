@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { Text } from './ui/Text';
 import Svg, { ClipPath, Defs, G, Line, LinearGradient, Path, Rect, Stop, Text as SvgText } from 'react-native-svg';
 import { colors, FONT_FILES, type } from '../theme/theme';
+import { IN_TUNE_CENTS } from '../audio/tuning';
 
 /** Drawing box, in SVG units. The water tank fills it. */
 const W = 300;
@@ -14,8 +15,6 @@ const MID = H / 2;
 const TRAVEL = MID - 20;
 /** Full-scale deflection, in cents either side of the target. */
 const RANGE = 50;
-/** Within this much of the target the note reads as in tune. */
-const IN_TUNE_CENTS = 8;
 
 const GREEN = colors.mint;
 const RED = colors.danger;
@@ -97,6 +96,8 @@ export function TunerGauge({ cents, noteName, frequencyHz, compact = false }: Tu
   // Up is sharp, so a positive offset lifts the water.
   const level = MID - s.offset;
   const tint = mix(mix(IDLE, RED, s.wet), GREEN, s.green);
+  // Rounded, without the minus on a reading that rounds to zero.
+  const shown = live ? Math.round(cents!) || 0 : 0;
   const status = !live ? 'Listening…' : inTune ? 'In tune' : cents! < 0 ? 'Flat · play higher' : 'Sharp · play lower';
 
   return (
@@ -144,7 +145,7 @@ export function TunerGauge({ cents, noteName, frequencyHz, compact = false }: Tu
           <Text style={[styles.status, { color: !live ? colors.textLow : inTune ? GREEN : RED }]}>{status}</Text>
           <Text style={styles.hz}>
             {frequencyHz ? `${frequencyHz.toFixed(1)} Hz` : '— Hz'}
-            {live ? `  ·  ${cents! > 0 ? '+' : ''}${cents!.toFixed(0)}¢` : ''}
+            {live ? `  ·  ${shown > 0 ? '+' : ''}${shown}¢` : ''}
           </Text>
         </View>
       </View>

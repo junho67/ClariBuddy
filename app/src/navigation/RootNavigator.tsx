@@ -18,6 +18,8 @@ import { SyllabusScreen } from '../screens/SyllabusScreen';
 import { PlanSetupScreen } from '../screens/PlanSetupScreen';
 import { MetronomeScreen } from '../screens/MetronomeScreen';
 import { LongToneScreen } from '../screens/LongToneScreen';
+import { TunerScreen } from '../screens/TunerScreen';
+import { WarmUpScreen } from '../screens/WarmUpScreen';
 import { PracticeScreen } from '../screens/PracticeScreen';
 import { ResultScreen } from '../screens/ResultScreen';
 import { FingerCalibrationScreen } from '../screens/FingerCalibrationScreen';
@@ -100,6 +102,8 @@ export function RootNavigator({ initialRouteName, initialLevel }: RootNavigatorP
         <Stack.Screen name="Assembly" component={AssemblyScreen} />
         <Stack.Screen name="Metronome" component={MetronomeScreen} />
         <Stack.Screen name="LongTone" component={LongToneScreen} />
+        <Stack.Screen name="Tuner" component={TunerScreen} />
+        <Stack.Screen name="WarmUp" component={WarmUpScreen} />
         <Stack.Screen name="SongDetail" component={SongDetailScreen} />
         <Stack.Screen name="ImportScore" component={ImportScoreScreen} />
         <Stack.Screen name="MyScore" component={MyScoreScreen} />

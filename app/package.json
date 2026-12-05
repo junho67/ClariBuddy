@@ -52,6 +52,7 @@
     "typecheck": "tsc --noEmit",
     "test:repertoire": "node --import ./scripts/ts-resolve.mjs scripts/check-repertoire.mjs",
     "test:fingers": "node --import ./scripts/ts-resolve.mjs scripts/test-finger-model.mjs",
+    "test:tuning": "node --import ./scripts/ts-resolve.mjs scripts/test-tuning.mjs",
     "test:accounts": "node --import ./scripts/mobile-test-loader.mjs --test test/account.test.mjs",
     "legal:build": "node scripts/build-legal.mjs",
     "credits:build": "node scripts/build-credits.mjs",
