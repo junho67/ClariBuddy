@@ -6,6 +6,7 @@ import { zh } from './zh';
 import { es } from './es';
 import { fr } from './fr';
 import { de } from './de';
+import { extraTables } from './extra';
 
 /**
  * App language.
@@ -30,7 +31,16 @@ export const LANGUAGES: { id: Lang; name: string; english: string }[] = [
   { id: 'de', name: 'Deutsch', english: 'German' },
 ];
 
-const TABLES: Record<Lang, Record<string, string>> = { en: {}, ko, ja, zh, es, fr, de };
+const EXTRA = extraTables();
+const TABLES: Record<Lang, Record<string, string>> = {
+  en: {},
+  ko: { ...EXTRA.ko, ...ko },
+  ja: { ...EXTRA.ja, ...ja },
+  zh: { ...EXTRA.zh, ...zh },
+  es: { ...EXTRA.es, ...es },
+  fr: { ...EXTRA.fr, ...fr },
+  de: { ...EXTRA.de, ...de },
+};
 const KEY = 'claribuddy:lang';
 
 let chosen: Lang | null = null;
@@ -70,9 +80,61 @@ export const currentLanguage = () => lang;
 export const chosenLanguage = () => chosen;
 
 export function t(text: string, vars?: Record<string, string | number>): string {
-  let out = TABLES[lang][text] ?? text;
+  let out = TABLES[lang][text] ?? (vars ? text : fromPattern(text)) ?? text;
   if (vars) for (const [k, v] of Object.entries(vars)) out = out.split(`{${k}}`).join(String(v));
   return out;
+}
+
+/**
+ * Text built from values ("Hold Low B", "5 days a week · 20 min a day") has no
+ * exact entry. Keys with {placeholders} match it instead: the values are
+ * pulled out, translated on their own when they have an entry, and put into
+ * the translated pattern.
+ */
+type Pattern = { re: RegExp; names: string[]; key: string; loose: boolean };
+const patternCache = new Map<Lang, Pattern[]>();
+const escape = (s: string) => s.replace(/[.*+?^$()|[\]\\]/g, '\\$&');
+function patternsFor(l: Lang): Pattern[] {
+  let list = patternCache.get(l);
+  if (!list) {
+    list = Object.keys(TABLES[l])
+      .filter((k) => /\{\w+\}/.test(k))
+      .map((key) => {
+        const names: string[] = [];
+        const body = key
+          .split(/(\{\w+\})/)
+          .map((part) => {
+            const m = /^\{(\w+)\}$/.exec(part);
+            if (!m) return escape(part);
+            names.push(m[1]);
+            return '([\\s\\S]*?)';
+          })
+          .join('');
+        // Patterns with little fixed text ("{a} and {b}") match too much on
+        // their own, so their values must be known words or short.
+        const loose = key.replace(/\{\w+\}/g, '').replace(/[\s\p{P}]/gu, '').length < 8;
+        return { re: new RegExp(`^${body}$`), names, key, loose };
+      })
+      // Most literal text first, so "Hold {note} steady" wins over "Hold {x}".
+      .sort((a, b) => b.key.replace(/\{\w+\}/g, '').length - a.key.replace(/\{\w+\}/g, '').length);
+    patternCache.set(l, list);
+  }
+  return list;
+}
+function fromPattern(text: string): string | undefined {
+  if (lang === 'en' || !text || text.length > 400) return undefined;
+  for (const p of patternsFor(lang)) {
+    const m = p.re.exec(text);
+    if (!m) continue;
+    if (p.loose && m.slice(1).some((v) => TABLES[lang][v] === undefined && v.length > 8)) continue;
+    let out = TABLES[lang][p.key];
+    p.names.forEach((name, i) => {
+      const value = m[i + 1];
+      out = out.split(`{${name}}`).join(TABLES[lang][value] ?? value);
+    });
+    return out;
+  }
+  return undefined;
 }
 
 /** `t`, re-rendering the component when the language changes. */
@@ -86,6 +148,17 @@ export function useT() {
     };
   }, []);
   return t;
+}
+
+/** One-letter weekday names, Sunday first, in the current language. */
+export function weekdayLetters(): string[] {
+  try {
+    const f = new Intl.DateTimeFormat(lang, { weekday: 'narrow' });
+    // 2026-01-04 was a Sunday.
+    return Array.from({ length: 7 }, (_, i) => f.format(new Date(2026, 0, 4 + i)));
+  } catch {
+    return ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+  }
 }
 
 /** Money in US dollars, written the way the language expects. */

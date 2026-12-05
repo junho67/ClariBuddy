@@ -45,7 +45,7 @@ import { usePresence } from '../online/presence';
 import { hazelSvg } from '../components/hazel/hazelSvg';
 import { SvgXml } from 'react-native-svg';
 import { hasPlus, PLUS_FOR_SALE, PLUS_FREE, useBilling } from '../billing/billing';
-import { useT } from '../i18n';
+import { useT, weekdayLetters } from '../i18n';
 import { TabBack } from '../navigation/TabBack';
 import { colors, radius, space, DISPLAY } from '../theme/theme';
 
@@ -54,7 +54,6 @@ type Nav = NativeStackNavigationProp<RootStackParamList>;
 /** Sideways offsets that make the path wind like a trail. */
 const WIND = [0, 46, 70, 46, 0, -46, -70, -46];
 
-const WEEK = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
 const TOOLS: { label: string; icon: IconName; go: (nav: Nav) => void }[] = [
   { label: 'Fingers', icon: 'hand', go: (n) => n.navigate('InstrumentCourse') },
@@ -159,7 +158,7 @@ export function HomeScreen() {
   const week = useMemo(() => {
     const now = new Date();
     const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay());
-    return WEEK.map((label, i) => {
+    return weekdayLetters().map((label, i) => {
       const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
       const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
       return { label, key, done: played.has(key), isToday: key === today };

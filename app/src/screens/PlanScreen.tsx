@@ -17,14 +17,13 @@ import { Mascot } from '../components/Mascot';
 import { Meter } from '../components/ui/study';
 import { TutoringCard } from '../components/TutoringCard';
 import { refreshBookings } from '../online/tutoring';
-import { useT } from '../i18n';
+import { useT, weekdayLetters } from '../i18n';
 import { TabBack } from '../navigation/TabBack';
 import { colors, radius, space, type, DISPLAY } from '../theme/theme';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const WEEKDAY_SHORT = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const WEEKDAY_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 
@@ -177,7 +176,7 @@ export function PlanScreen() {
         <View style={styles.summaryRow}>
           <View>
             <Text style={styles.summaryBig}>
-              Week {week} <Text style={styles.summaryOf}>of {state.plan.weeks}</Text>
+              {t('Week {n}', { n: week })} <Text style={styles.summaryOf}>{t('of {n}', { n: state.plan.weeks })}</Text>
             </Text>
             <Text style={styles.summaryMeta}>
               {state.plan.daysPerWeek} days a week · {state.plan.minutesPerDay} min a day
@@ -213,7 +212,7 @@ export function PlanScreen() {
         </View>
 
         <View style={styles.weekRow}>
-          {WEEKDAY_SHORT.map((w, i) => (
+          {weekdayLetters().map((w, i) => (
             <Text key={i} style={styles.weekday}>
               {w}
             </Text>

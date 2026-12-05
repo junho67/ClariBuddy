@@ -71,7 +71,7 @@ export function SettingsPanel({ state, onChanged }: { state: LocalState; onChang
     if (confirm !== 'reset') return setConfirm('reset');
     await resetLocalState();
     await clearCalibration();
-    nav.reset({ index: 0, routes: [{ name: 'Onboarding' }] });
+    nav.reset({ index: 0, routes: [{ name: 'Welcome' }] });
   };
 
   return (
@@ -207,9 +207,10 @@ export function SettingsPanel({ state, onChanged }: { state: LocalState; onChang
         <LinkRow icon="lock" label={t('Privacy and terms')} onPress={() => nav.navigate('Privacy')} />
       </Group>
 
-      <Text style={styles.about}>
+      <Text raw style={styles.about}>
         ClariBuddy {Constants.expoConfig?.version ?? ''}
-        {'\n'}Bookshelf, collection and dock adapted from componentry.dev (MIT)
+        {'\n'}
+        {t('Bookshelf, collection and dock adapted from componentry.dev (MIT)')}
       </Text>
     </View>
   );

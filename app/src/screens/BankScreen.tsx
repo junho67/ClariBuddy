@@ -310,7 +310,7 @@ function SkillTile({
   const done = drills.filter((d) => mastery(d) === 'mastered').length;
   // What to learn before this tile opens: the notes its easiest drill still needs.
   const need = locked ? [...drills].sort((a, b) => missingOf(a).length - missingOf(b).length)[0] : null;
-  const needNotes = need ? missingOf(need).slice(0, 3).map(short).join(', ') : '';
+  const needNotes = need ? missingOf(need).slice(0, 3).map((n) => t(short(n))).join(', ') : '';
   const label = t(set.title);
 
   return (
