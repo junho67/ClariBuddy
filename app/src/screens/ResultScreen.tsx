@@ -23,7 +23,7 @@ import { Mascot, MASCOT_NAME } from '../components/Mascot';
 import { OUTFIT_STEPS } from '../components/hazel/outfit';
 import { DEFAULT_REMINDER, enableReminders, remindersSupported } from '../notifications/reminders';
 import { markReminderAsked } from '../storage/localStore';
-import { colors, radius, space, DISPLAY } from '../theme/theme';
+import { colors, radius, concentric, space, DISPLAY } from '../theme/theme';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Result'>;
 
@@ -377,7 +377,7 @@ const styles = StyleSheet.create({
   remindTitle: { fontFamily: DISPLAY, fontSize: 17, fontWeight: '800', color: colors.textHi },
   remindBody: { fontSize: 14, lineHeight: 20, color: colors.textMid },
   remindRow: { flexDirection: 'row', gap: space(2), marginTop: space(1) },
-  remindBtn: { flex: 1, height: 42, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.cardHi },
+  remindBtn: { flex: 1, height: 42, borderRadius: concentric(radius.xl, 1 + space(4)), alignItems: 'center', justifyContent: 'center', backgroundColor: colors.cardHi },
   remindYes: { backgroundColor: colors.accent },
   remindYesText: { fontSize: 15, fontWeight: '800', color: colors.onAccent },
   remindNoText: { fontSize: 15, fontWeight: '700', color: colors.textMid },

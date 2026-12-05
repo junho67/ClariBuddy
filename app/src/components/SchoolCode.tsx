@@ -4,7 +4,7 @@ import { Text, TextInput } from './ui/Text';
 import { Icon } from './ui/Icon';
 import { redeemSchoolCode, useBilling } from '../billing/billing';
 import { useT } from '../i18n';
-import { colors, radius, space } from '../theme/theme';
+import { colors, radius, concentric, space } from '../theme/theme';
 
 /**
  * "Have a school code?" A link that opens into a code field. With a code
@@ -91,14 +91,14 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 48,
     paddingHorizontal: space(3.5),
-    borderRadius: radius.lg,
+    borderRadius: concentric(radius.xl, space(4)),
     borderWidth: 2,
     borderColor: colors.cardTop,
     color: colors.textHi,
     fontSize: 16,
     letterSpacing: 1,
   },
-  apply: { height: 48, paddingHorizontal: space(5), borderRadius: radius.lg, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
+  apply: { height: 48, paddingHorizontal: space(5), borderRadius: concentric(radius.xl, space(4)), backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   applyText: { fontSize: 15, fontWeight: '800', color: colors.onAccent },
   error: { fontSize: 13, fontWeight: '700', color: colors.danger },
   pass: { flexDirection: 'row', alignItems: 'center', gap: space(3), padding: space(3.5), borderRadius: radius.xl, backgroundColor: colors.successSoft },

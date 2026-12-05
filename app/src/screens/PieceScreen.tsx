@@ -28,7 +28,7 @@ import { Icon, type IconName } from '../components/ui/Icon';
 import { PathNode, type NodeState } from '../components/ui/game';
 import { Mascot } from '../components/Mascot';
 import { ScreenHeader } from '../components/ui/ScreenHeader';
-import { colors, radius, space, DISPLAY } from '../theme/theme';
+import { colors, radius, concentric, space, DISPLAY } from '../theme/theme';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Piece'>;
 
@@ -230,7 +230,7 @@ const styles = StyleSheet.create({
   listenRow: { flexDirection: 'row', alignItems: 'center', gap: space(3) },
   listenBtn: {
     height: 52,
-    borderRadius: radius.xl,
+    borderRadius: concentric(radius.xl, 2 + space(3)),
     backgroundColor: colors.accent,
     borderBottomWidth: 5,
     borderBottomColor: colors.accentEdge,

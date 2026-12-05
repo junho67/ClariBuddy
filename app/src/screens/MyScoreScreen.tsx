@@ -20,7 +20,7 @@ import { StaffNotation } from '../components/StaffNotation';
 import { MelodyPlayer, type MelodyPlayerHandle } from '../components/MelodyPlayer';
 import { Stars, starsFor } from './LibraryScreen';
 import { useFrameSize } from '../hooks/useFrameSize';
-import { colors, radius, space, DISPLAY } from '../theme/theme';
+import { colors, radius, concentric, space, DISPLAY } from '../theme/theme';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'MyScore'>;
 
@@ -325,7 +325,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: space(3),
     padding: space(3),
-    borderRadius: radius.lg,
+    borderRadius: concentric(radius.xl, space(4)),
     backgroundColor: colors.accentSoft,
     borderWidth: 2,
     borderColor: colors.accent,

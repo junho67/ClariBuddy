@@ -15,7 +15,7 @@ import { wearFur } from '../storage/closet';
 import { Mascot } from '../components/Mascot';
 import { ScreenHeader } from '../components/ui/ScreenHeader';
 import { SvgXml } from 'react-native-svg';
-import { colors, radius, space, DISPLAY } from '../theme/theme';
+import { colors, radius, concentric, space, DISPLAY } from '../theme/theme';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'PracticeRoom'>;
 
@@ -216,7 +216,7 @@ const styles = StyleSheet.create({
   join: { padding: space(5), borderRadius: radius.xl, backgroundColor: '#18213A', borderWidth: 2, borderColor: '#2B3A63', gap: space(3) },
   joinTitle: { fontFamily: DISPLAY, fontSize: 22, lineHeight: 26, fontWeight: '800', color: colors.textHi },
   joinBody: { fontSize: 14, lineHeight: 20, fontWeight: '500', color: '#C7D3F0' },
-  joinBtn: { height: 52, borderRadius: radius.lg, backgroundColor: colors.accent, borderBottomWidth: 4, borderBottomColor: colors.accentEdge, alignItems: 'center', justifyContent: 'center' },
+  joinBtn: { height: 52, borderRadius: concentric(radius.xl, 2 + space(5)), backgroundColor: colors.accent, borderBottomWidth: 4, borderBottomColor: colors.accentEdge, alignItems: 'center', justifyContent: 'center' },
   joinBtnPressed: { borderBottomWidth: 0, marginTop: 4 },
   joinBtnText: { fontFamily: DISPLAY, fontSize: 15, fontWeight: '800', letterSpacing: 0.6, color: colors.onAccent },
   linkRow: { minHeight: 44, justifyContent: 'center', alignItems: 'center', paddingHorizontal: space(2) },
@@ -287,7 +287,7 @@ const styles = StyleSheet.create({
   furRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space(2) },
   furShop: { width: 52, height: 56, alignItems: 'center', justifyContent: 'center', borderColor: colors.cardHi, borderStyle: 'dashed' },
   furShopText: { fontSize: 22 },
-  fur: { padding: 4, borderRadius: radius.lg, borderWidth: 2, borderColor: 'transparent' },
+  fur: { padding: 4, borderRadius: concentric(radius.xl, space(4)), borderWidth: 2, borderColor: 'transparent' },
   furOn: { borderColor: colors.accent },
   dice: { alignSelf: 'center', paddingHorizontal: space(4), height: 36, justifyContent: 'center', borderRadius: radius.pill, backgroundColor: colors.cardHi },
   diceText: { fontSize: 14, fontWeight: '800', color: colors.textHi },

@@ -117,6 +117,14 @@ export const radius = {
   pill: 999,
 } as const;
 
+/**
+ * Corner radius for a rounded box set inside a rounded card: concentric with
+ * the card's corner (the card's radius less the gap between their edges,
+ * border included), but never under half the card's radius, so a deep inset
+ * does not end up square.
+ */
+export const concentric = (outer: number, gap: number) => Math.max(outer - gap, outer / 2);
+
 /** 4pt spacing scale. */
 export const space = (n: number) => n * 4;
 

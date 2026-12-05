@@ -19,7 +19,7 @@ import { Mascot } from '../components/Mascot';
 import { useFrameSize } from '../hooks/useFrameSize';
 import { useT } from '../i18n';
 import { TabBack } from '../navigation/TabBack';
-import { colors, radius, space, type, DISPLAY } from '../theme/theme';
+import { colors, radius, concentric, space, type, DISPLAY } from '../theme/theme';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
@@ -122,6 +122,9 @@ const SHAPE_LABEL: Record<Shape, string> = {
 /** Printed-music marks, as text, for the drill pictures. */
 const ART_GLYPH = { staccato: '•', accent: '>', tenuto: '—' } as const;
 const DYN_FONT = Platform.select({ ios: 'Georgia', android: 'serif', default: 'Georgia, serif' });
+
+/** A drill card, set in its tray (radius.xl, 2pt border, 16pt inset). */
+const CARD_RADIUS = concentric(radius.xl, 2 + space(4));
 
 /** The tuner tile's darker underside. */
 const SKY_EDGE = '#2F74C6';
@@ -615,7 +618,7 @@ const styles = StyleSheet.create({
   heroWhy: { fontSize: 14, fontWeight: '800', color: 'rgba(17,17,17,0.62)' },
   heroTitle: { fontFamily: DISPLAY, fontSize: 24, lineHeight: 28, fontWeight: '800', letterSpacing: -0.4, color: colors.onAccent },
   heroArt: { height: 64, justifyContent: 'center' },
-  heroBtn: { height: 52, borderRadius: radius.lg, backgroundColor: colors.onAccent, alignItems: 'center', justifyContent: 'center' },
+  heroBtn: { height: 52, borderRadius: concentric(radius.xl, space(5)), backgroundColor: colors.onAccent, alignItems: 'center', justifyContent: 'center' },
   heroBtnText: { fontFamily: DISPLAY, fontSize: 16, fontWeight: '800', letterSpacing: 0.8, color: colors.accent },
   heroLocked: { flexDirection: 'row', alignItems: 'center', gap: space(3), padding: space(4), borderRadius: radius.xl, backgroundColor: colors.card },
   heroLockedTitle: { fontFamily: DISPLAY, fontSize: 19, lineHeight: 23, fontWeight: '800', color: colors.textHi },
@@ -648,7 +651,8 @@ const styles = StyleSheet.create({
   card: {
     width: 158,
     padding: space(3),
-    borderRadius: radius.xl,
+    // Inside the tray: its 2pt border plus the scroller's 16pt inset.
+    borderRadius: CARD_RADIUS,
     backgroundColor: colors.bg,
     borderWidth: 2,
     borderBottomWidth: 5,
@@ -657,7 +661,7 @@ const styles = StyleSheet.create({
   },
   cardLocked: { opacity: 0.7 },
   cardPressed: { borderBottomWidth: 2, marginTop: 3 },
-  art: { height: 76, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center' },
+  art: { height: 76, borderRadius: concentric(CARD_RADIUS, 2 + space(3)), alignItems: 'center', justifyContent: 'center' },
   cardShape: { fontSize: 12, fontWeight: '800' },
   cardTitle: { fontSize: 14, lineHeight: 18, fontWeight: '800', color: colors.textHi, minHeight: 36 },
   cardFoot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space(2), minHeight: 28 },

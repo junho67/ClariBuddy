@@ -11,7 +11,7 @@ import { searchSchools, type School } from '../data/schools';
 import { saveMySchool } from '../storage/school';
 import { redeemSchoolCode, useBilling } from '../billing/billing';
 import { useT } from '../i18n';
-import { colors, radius, space, type } from '../theme/theme';
+import { colors, radius, concentric, space, type } from '../theme/theme';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'School'>;
 
@@ -310,7 +310,7 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 52,
     paddingHorizontal: space(3.5),
-    borderRadius: radius.lg,
+    borderRadius: concentric(radius.xl, space(4)),
     borderWidth: 2,
     borderColor: colors.cardTop,
     color: colors.textHi,
@@ -318,7 +318,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: 1.5,
   },
-  apply: { height: 52, paddingHorizontal: space(5), borderRadius: radius.lg, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
+  apply: { height: 52, paddingHorizontal: space(5), borderRadius: concentric(radius.xl, space(4)), backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   applyText: { fontSize: 15, fontWeight: '800', color: colors.onAccent },
   error: { fontSize: 13, fontWeight: '700', color: colors.danger },
   hint: { fontSize: 13, lineHeight: 18, fontWeight: '600', color: colors.textMid },

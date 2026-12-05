@@ -47,7 +47,7 @@ import { SvgXml } from 'react-native-svg';
 import { hasPlus, PLUS_FOR_SALE, PLUS_FREE, useBilling } from '../billing/billing';
 import { useT, weekdayLetters } from '../i18n';
 import { TabBack } from '../navigation/TabBack';
-import { colors, radius, space, DISPLAY } from '../theme/theme';
+import { colors, radius, concentric, space, DISPLAY } from '../theme/theme';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
@@ -606,7 +606,7 @@ const styles = StyleSheet.create({
   claim: {
     height: 36,
     paddingHorizontal: space(3),
-    borderRadius: radius.lg,
+    borderRadius: concentric(radius.xl, 2 + space(4)),
     backgroundColor: colors.accent,
     borderBottomWidth: 3,
     borderBottomColor: colors.accentEdge,
@@ -654,7 +654,7 @@ const styles = StyleSheet.create({
   popLockText: { flex: 1, fontSize: 14, lineHeight: 19, fontWeight: '600', color: colors.textMid },
   popBtn: {
     height: 50,
-    borderRadius: radius.lg,
+    borderRadius: concentric(radius.xl, space(4)),
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 4,
     borderBottomColor: 'rgba(0,0,0,0.22)',

@@ -3,7 +3,7 @@ import { Animated, Easing, Pressable, StyleSheet, View, ViewStyle } from 'react-
 import Svg, { Circle } from 'react-native-svg';
 import { Text } from './Text';
 import { Icon, type IconName } from './Icon';
-import { colors, radius, space, DISPLAY } from '../../theme/theme';
+import { colors, radius, concentric, space, DISPLAY } from '../../theme/theme';
 import { MASTERY_COLOR, type Mastery } from '../../data/mastery';
 import { getShownXp, launchXpBurst, setShownXp } from '../fx/xpFx';
 
@@ -315,7 +315,7 @@ const styles = StyleSheet.create({
   unitBtn: {
     width: 44,
     height: 44,
-    borderRadius: radius.lg,
+    borderRadius: concentric(radius.xl, space(4)),
     borderWidth: 2,
     borderColor: 'rgba(17,17,17,0.18)',
     alignItems: 'center',
