@@ -34,7 +34,7 @@ import { startTutoringSync } from './src/online/tutoring';
 
 export default function App() {
   const [ready, setReady] = useState(false);
-  const [startRoute, setStartRoute] = useState<'Onboarding' | 'Home'>('Onboarding');
+  const [startRoute, setStartRoute] = useState<'Welcome' | 'Home'>('Welcome');
   const [startLevel, setStartLevel] = useState<ExperienceLevel>('beginner');
   // Keys become the family names the Text component asks for (theme FONT_FILES).
   const [fontsLoaded, fontError] = useFonts({

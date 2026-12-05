@@ -6,6 +6,8 @@ import { colors } from '../theme/theme';
 import { OnboardingScreen } from '../screens/OnboardingScreen';
 import { LevelCheckScreen } from '../screens/LevelCheckScreen';
 import { ClarinetSelectScreen } from '../screens/ClarinetSelectScreen';
+import { WelcomeScreen } from '../screens/WelcomeScreen';
+import { SchoolScreen } from '../screens/SchoolScreen';
 import { MainTabs } from './MainTabs';
 import { InstrumentCourseScreen } from '../screens/InstrumentCourseScreen';
 import { AssemblyScreen } from '../screens/AssemblyScreen';
@@ -63,7 +65,7 @@ function useDevRemote() {
 
 interface RootNavigatorProps {
   /** Returning users with a completed onboarding skip straight to Home. */
-  initialRouteName: 'Onboarding' | 'Home';
+  initialRouteName: 'Welcome' | 'Home';
   initialLevel: ExperienceLevel;
 }
 
@@ -85,6 +87,8 @@ export function RootNavigator({ initialRouteName, initialLevel }: RootNavigatorP
       }}
     >
       <Stack.Navigator screenOptions={{ headerShown: false }} initialRouteName={initialRouteName}>
+        <Stack.Screen name="Welcome" component={WelcomeScreen} />
+        <Stack.Screen name="School" component={SchoolScreen} />
         <Stack.Screen name="Onboarding" component={OnboardingScreen} />
         <Stack.Screen name="LevelCheck" component={LevelCheckScreen} />
         <Stack.Screen name="ClarinetSelect" component={ClarinetSelectScreen} />

@@ -21,7 +21,7 @@ export function AccountManageScreen({navigation}:NativeStackScreenProps<RootStac
   const refresh=()=>request<{targets:string[]}>('/api/room/blocks').then(r=>setBlocks(r.targets));
   useEffect(()=>{void refresh().catch(()=>{});},[]);
   const act=async(fn:()=>Promise<void>,success:string)=>{setBusy(true);setNote('');try{await fn();setNote(success);}catch(e){setNote(e instanceof Error?e.message:'Please try again.');}finally{setBusy(false);setPassword('');setNewPassword('');setConfirmPassword('');}};
-  const reset=()=>navigation.reset({index:0,routes:[{name:'Onboarding'}]});
+  const reset=()=>navigation.reset({index:0,routes:[{name:'Welcome'}]});
   return <ScrollView style={{backgroundColor:colors.bg}} contentContainerStyle={{padding:24,paddingTop:insets.top+16,paddingBottom:insets.bottom+32,gap:20}} keyboardShouldPersistTaps="handled">
     <ScreenHeader title="Account and data" onBack={newKey?undefined:()=>navigation.goBack()}/>
     {newKey?<RecoveryKeyNotice value={newKey} onDone={()=>setNewKey(null)}/>:<>
