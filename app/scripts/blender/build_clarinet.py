@@ -322,8 +322,10 @@ def hammered(mat, scale=11.0, strength=0.12):
     nt.links.new(bump.outputs['Normal'], b.inputs['Normal'])
 
 
-WOOD = principled('grenadilla', (0.013, 0.0125, 0.0125), rough=0.42, coat=0.30, coat_rough=0.25)
-grain(WOOD, (0.034, 0.033, 0.032), (0.38, 0.52))
+# Near-black lacquered grenadilla: a glossy coat over fine, faint streaks, so
+# the light shows as a soft line down the body instead of a grey haze.
+WOOD = principled('grenadilla', (0.006, 0.0058, 0.0058), rough=0.34, coat=0.22, coat_rough=0.12, spec=0.35)
+grain(WOOD, (0.016, 0.0155, 0.015), (0.30, 0.40))
 EBONITE = principled('ebonite', (0.011, 0.011, 0.012), rough=0.14, coat=0.5, coat_rough=0.04)
 REED = principled('reed', (0.030, 0.030, 0.031), rough=0.45)
 METAL = principled('nickel silver', (0.90, 0.90, 0.89), metallic=1.0, rough=0.07)
