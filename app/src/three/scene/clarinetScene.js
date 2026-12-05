@@ -941,9 +941,9 @@ function buildClarinet() {
 
   // ---------- reference model ----------
   //
-  // assets/clarinet.glb is the reference model (reference/Clarinet3dmodel.zip)
-  // converted by scripts/convert-reference-clarinet.mjs into this model's own
-  // frame, one node per piece, with fingering keys tagged. When present it is
+  // assets/clarinet.glb is built in Blender by scripts/blender/build_clarinet.py
+  // in this model's own frame, one node per piece, with fingering keys tagged
+  // and the key layout in the scene's extras. When present it is
   // the instrument everywhere except the assembly tutorial, which needs the
   // procedural joints that come apart.
   var ref = null;
@@ -973,6 +973,11 @@ function buildClarinet() {
       color: METAL_COLOR, roughness: 0.2, metalness: 1, envMapIntensity: 1.35
     });
 
+    // A black synthetic reed, as on the instrument this model follows, and
+    // brown leather under the cups.
+    var reed = new THREE.MeshStandardMaterial({ color: 0x1d1d20, roughness: 0.5, metalness: 0, envMapIntensity: 0.8 });
+    var pad = new THREE.MeshStandardMaterial({ color: 0x5a3b22, roughness: 0.72, metalness: 0 });
+
     var meshes = [];
     gltfScene.traverse(function (n) { if (n.isMesh) meshes.push(n); });
     var byKey = {};
@@ -981,7 +986,7 @@ function buildClarinet() {
     var loose = [];
     meshes.forEach(function (n) {
       var ex = n.userData || {};
-      n.material = ex.wood ? wood : metal;
+      n.material = ex.finish === 'reed' ? reed : ex.finish === 'pad' ? pad : ex.wood ? wood : metal;
       if (!ex.wood && !ex.key) {
         var c = new THREE.Box3().setFromObject(n).getCenter(new THREE.Vector3());
         loose.push({ mesh: n, y: c.y });
@@ -1036,6 +1041,8 @@ function buildClarinet() {
       g.add(glow);
       rKeys[id] = { meshes: lit, glow: glow, t: 0, target: 0, baseColor: METAL_COLOR };
       rAnchors[id] = { y: a.y, angle: a.angle, lift: a.r - rad(a.y), group: group };
+      // Keys worked with the side of a finger say where its tip goes instead.
+      if (a.reach) rAnchors[id].reach = { y: a.reach.y, angle: a.reach.angle, lift: a.reach.r - rad(a.reach.y) };
     });
     if (meta.anchors.thumbRest) {
       var tr = meta.anchors.thumbRest;
@@ -1071,7 +1078,8 @@ function buildClarinet() {
     };
 
     root.add(group);
-    ref = { group: group, keys: rKeys, movers: rMovers, anchors: rAnchors, layout: layout, wood: wood, loose: loose };
+    ref = { group: group, keys: rKeys, movers: rMovers, anchors: rAnchors, layout: layout, wood: wood, loose: loose,
+            joints: meta.joints && meta.joints.bell && meta.joints.upper ? meta.joints : null };
     setBodyCut(bodyCut);
     showReference(true);
     setActiveKeys(lastKeys);
@@ -1561,6 +1569,10 @@ function buildClarinet() {
     },
     useReference: useReference,
     setBodyCut: setBodyCut,
+    /** Where the bell and the upper joint end on the instrument that is showing. */
+    joints: function () {
+      return ref && ref.group.visible && ref.joints ? ref.joints : { bell: BELL_TOP, upper: UPPER_TOP };
+    },
     layout: function () { return ref ? ref.layout : null; },
     debugReport: debugReport,
     anchors: anchors,
@@ -2566,7 +2578,7 @@ function alongDir(geo, at, dir) {
   return m;
 }
 
-function buildBassParts() {
+function buildBassParts(bellTop, upperTop) {
   var g = new THREE.Group();
   var silver = new THREE.MeshStandardMaterial({ color: METAL_COLOR, roughness: 0.18, metalness: 1, envMapIntensity: 1.35 });
   var ebonite = new THREE.MeshPhysicalMaterial({ color: 0x0b0a0c, roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.1, envMapIntensity: 1.2 });
@@ -2577,13 +2589,13 @@ function buildBassParts() {
   }
 
   // Neck: a socket on the upper joint, then a tube that leans back to the player.
-  add(new THREE.Mesh(lathe([[0.27, UPPER_TOP - 0.06], [0.275, UPPER_TOP + 0.10], [0.20, UPPER_TOP + 0.30], [0.125, UPPER_TOP + 0.42], [0.0, UPPER_TOP + 0.42]])), silver);
+  add(new THREE.Mesh(lathe([[0.27, upperTop - 0.06], [0.275, upperTop + 0.10], [0.20, upperTop + 0.30], [0.125, upperTop + 0.42], [0.0, upperTop + 0.42]])), silver);
   var neckPath = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, UPPER_TOP + 0.30, 0),
-    new THREE.Vector3(0, UPPER_TOP + 0.85, 0.02),
-    new THREE.Vector3(0, UPPER_TOP + 1.30, -0.22),
-    new THREE.Vector3(0, UPPER_TOP + 1.55, -0.70),
-    new THREE.Vector3(0, UPPER_TOP + 1.72, -1.20)
+    new THREE.Vector3(0, upperTop + 0.30, 0),
+    new THREE.Vector3(0, upperTop + 0.85, 0.02),
+    new THREE.Vector3(0, upperTop + 1.30, -0.22),
+    new THREE.Vector3(0, upperTop + 1.55, -0.70),
+    new THREE.Vector3(0, upperTop + 1.72, -1.20)
   ]);
   add(new THREE.Mesh(new THREE.TubeGeometry(neckPath, 60, 0.115, 28, false)), silver);
   var neckEnd = neckPath.getPoint(1);
@@ -2593,14 +2605,14 @@ function buildBassParts() {
   add(alongDir(lathe([[0.170, 0.30], [0.180, 0.32], [0.180, 0.62], [0.170, 0.64]]), neckEnd, neckDir), silver);
 
   // Bell: a ferrule under the lower joint, the bow, and the flare that points up and out.
-  add(new THREE.Mesh(lathe([[0.0, BELL_TOP - 0.36], [0.255, BELL_TOP - 0.36], [0.285, BELL_TOP - 0.22], [0.285, BELL_TOP + 0.06], [0.25, BELL_TOP + 0.08]])), silver);
+  add(new THREE.Mesh(lathe([[0.0, bellTop - 0.36], [0.255, bellTop - 0.36], [0.285, bellTop - 0.22], [0.285, bellTop + 0.06], [0.25, bellTop + 0.08]])), silver);
   var bowPath = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, BELL_TOP - 0.30, 0),
-    new THREE.Vector3(0, BELL_TOP - 0.95, 0.04),
-    new THREE.Vector3(0, BELL_TOP - 1.45, 0.42),
-    new THREE.Vector3(0, BELL_TOP - 1.50, 0.98),
-    new THREE.Vector3(0, BELL_TOP - 1.12, 1.46),
-    new THREE.Vector3(0, BELL_TOP - 0.55, 1.68)
+    new THREE.Vector3(0, bellTop - 0.30, 0),
+    new THREE.Vector3(0, bellTop - 0.95, 0.04),
+    new THREE.Vector3(0, bellTop - 1.45, 0.42),
+    new THREE.Vector3(0, bellTop - 1.50, 0.98),
+    new THREE.Vector3(0, bellTop - 1.12, 1.46),
+    new THREE.Vector3(0, bellTop - 0.55, 1.68)
   ]);
   add(new THREE.Mesh(new THREE.TubeGeometry(bowPath, 70, 0.255, 32, false)), silver);
   var bowEnd = bowPath.getPoint(1);
@@ -2627,7 +2639,7 @@ var VARIANTS = {
 };
 var variant = VARIANTS['bb-soprano'];
 var hostScale = 1;
-var bassParts = null;
+var bassParts = null, bassFit = '';
 var cutLow = new THREE.Plane(), cutHigh = new THREE.Plane();
 // In model.root's space, where the instrument runs from -HEIGHT/2 to +HEIGHT/2.
 var cutLowLocal = new THREE.Plane(new THREE.Vector3(0, 1, 0), -(BELL_TOP - HEIGHT / 2));
@@ -2638,14 +2650,23 @@ function applyVariant() {
   // model.root is centred on the instrument's middle. The bass hangs lower
   // than its keyed joints (bow and peg), so it is lifted to sit in frame.
   model.root.position.y = (variant.lift || 0) * hostScale * variant.scale;
-  if (variant.bass && !bassParts) {
-    bassParts = buildBassParts();
+  // The bass keeps the keyed joints of whichever instrument is showing, so
+  // its bell and neck go where that one's joints end.
+  var j = model.joints();
+  if (variant.bass && bassFit !== j.bell + ':' + j.upper) {
+    if (bassParts) model.root.remove(bassParts);
+    bassParts = buildBassParts(j.bell, j.upper);
+    bassFit = j.bell + ':' + j.upper;
     // Built in the instrument's own heights (0 at the bell rim).
     bassParts.position.y = -HEIGHT / 2;
     model.root.add(bassParts);
   }
   if (bassParts) bassParts.visible = !!variant.bass;
-  model.setBodyCut(variant.bass ? { planes: [cutLow, cutHigh], low: BELL_TOP, high: UPPER_TOP } : null);
+  cutLowLocal.set(new THREE.Vector3(0, 1, 0), -(j.bell - HEIGHT / 2));
+  cutHighLocal.set(new THREE.Vector3(0, -1, 0), j.upper - HEIGHT / 2);
+  // Bands sit on the joints themselves; the margin hides the ones the bass's
+  // own bell and neck sockets replace.
+  model.setBodyCut(variant.bass ? { planes: [cutLow, cutHigh], low: j.bell + 0.05, high: j.upper - 0.05 } : null);
 }
 
 /** The clipping planes live in world space, so they follow the model as it turns. */
@@ -2705,6 +2726,7 @@ function loadHands(layout) {
       var layout = null;
       try {
         layout = model.useReference(gltf.scene);
+        applyVariant();
       } catch (e) { report('reference model', e); }
       loadHands(layout);
     }, function (e) {

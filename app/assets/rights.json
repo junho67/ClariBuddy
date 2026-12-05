@@ -17,14 +17,23 @@
       "evidence": ""
     },
     {
-      "id": "reference-models",
+      "id": "clarinet-model",
       "files": [
         "assets/clarinet.glb",
+        "scripts/blender/build_clarinet.py"
+      ],
+      "status": "owner-verification-required",
+      "source": "ClariBuddy's own model, generated from scratch in Blender by scripts/blender/build_clarinet.py (every shape is made in that script). Its proportions and key layout were measured by eye from the public preview renders of TurboSquid model 1035904; no file from that listing was bought, downloaded or used, and the maker's logos and lettering are left off.",
+      "evidence": "Rebuild with: Blender -b -P scripts/blender/build_clarinet.py -- export assets/clarinet.glb. Before release, confirm you are content that a model drawn after another product's look needs no licence."
+    },
+    {
+      "id": "reference-models",
+      "files": [
         "assets/hand.glb",
         "src/three/clarinetPage.ts"
       ],
       "status": "owner-verification-required",
-      "source": "Pre-existing imported model and generated page; verify original author, license and attribution",
+      "source": "Pre-existing imported hand model, and the generated page that embeds it; verify original author, license and attribution",
       "evidence": ""
     },
     {
