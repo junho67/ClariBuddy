@@ -17,7 +17,7 @@ import { Mascot } from '../components/Mascot';
 import { Meter } from '../components/ui/study';
 import { TutoringCard } from '../components/TutoringCard';
 import { refreshBookings } from '../online/tutoring';
-import { useT, weekdayLetters } from '../i18n';
+import { currentLanguage, useT, weekdayLetters } from '../i18n';
 import { TabBack } from '../navigation/TabBack';
 import { colors, radius, space, type, DISPLAY } from '../theme/theme';
 
@@ -25,6 +25,20 @@ type Nav = NativeStackNavigationProp<RootStackParamList>;
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const WEEKDAY_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+/** A date written the way the current language writes it, with English as the fallback. */
+function formatDate(d: Date, opts: Intl.DateTimeFormatOptions, fallback: string): string {
+  try {
+    return new Intl.DateTimeFormat(currentLanguage(), opts).format(d);
+  } catch {
+    return fallback;
+  }
+}
+
+/** "December 2026", or "2026년 12월" in Korean. */
+function monthTitle(y: number, m: number): string {
+  return formatDate(new Date(y, m, 1), { month: 'long', year: 'numeric' }, `${MONTHS[m]} ${y}`);
+}
 
 
 function itemIcon(item: PlanItem): IconName {
@@ -40,7 +54,11 @@ const parse = (iso: string) => new Date(`${iso}T00:00:00`);
 
 function longDate(iso: string): string {
   const d = parse(iso);
-  return `${WEEKDAY_LONG[d.getDay()]}, ${MONTHS[d.getMonth()].slice(0, 3)} ${d.getDate()}`;
+  return formatDate(
+    d,
+    { weekday: 'long', month: 'short', day: 'numeric' },
+    `${WEEKDAY_LONG[d.getDay()]}, ${MONTHS[d.getMonth()].slice(0, 3)} ${d.getDate()}`,
+  );
 }
 
 /** The weeks of one month as rows of seven, with blanks before the 1st and after the last. */
@@ -154,6 +172,11 @@ export function PlanScreen() {
   const day = byDate.get(selected);
   const dayStatus = statusOf(day);
   const nextUndone = day?.items.find((i) => !doneKeys.has(i.refId));
+  /**
+   * On a rest day, practicing anyway takes the next unfinished item of the
+   * plan, so the extra session moves the learner ahead instead of being lost.
+   */
+  const aheadItem = selected === today && dayStatus === 'rest' && day ? allItems.find((i) => !doneKeys.has(i.refId)) : undefined;
 
   return (
     <ScrollView
@@ -179,7 +202,7 @@ export function PlanScreen() {
               {t('Week {n}', { n: week })} <Text style={styles.summaryOf}>{t('of {n}', { n: state.plan.weeks })}</Text>
             </Text>
             <Text style={styles.summaryMeta}>
-              {state.plan.daysPerWeek} days a week · {state.plan.minutesPerDay} min a day
+              {t('{d} days a week · {m} min a day', { d: state.plan.daysPerWeek, m: state.plan.minutesPerDay })}
             </Text>
           </View>
           <View style={styles.summaryRight}>
@@ -190,7 +213,7 @@ export function PlanScreen() {
         <Meter value={allItems.length ? doneCount / allItems.length : 0} height={6} />
         {behind > 0 && (
           <Text style={styles.behindNote}>
-            {behind} to catch up
+            {t('{n} to catch up', { n: behind })}
           </Text>
         )}
       </View>
@@ -204,7 +227,7 @@ export function PlanScreen() {
             </View>
           </Pressable>
           <Text style={styles.month}>
-            {MONTHS[view.m]} {view.y}
+            {monthTitle(view.y, view.m)}
           </Text>
           <Pressable onPress={() => canNext && shift(1)} hitSlop={10} style={[styles.arrow, !canNext && styles.arrowOff]}>
             <Icon name="chevron" size={18} color={colors.textHi} weight={2} />
@@ -293,9 +316,14 @@ export function PlanScreen() {
         {!day || dayStatus === 'rest' ? (
           <View style={styles.restCard}>
             <Mascot size={64} mood={day ? 'sleepy' : 'think'} />
-            <Text style={styles.restText}>
-              {day ? 'Rest day 😴' : 'Not in plan'}
-            </Text>
+            <View style={styles.restBody}>
+              <Text style={styles.restTitle}>{day ? 'Rest day 😴' : 'Not in plan'}</Text>
+              {aheadItem && (
+                <Text style={styles.restText}>
+                  {t('Feel like playing? Next up: {title}', { title: t(aheadItem.title) })}
+                </Text>
+              )}
+            </View>
           </View>
         ) : (
           <>
@@ -328,6 +356,17 @@ export function PlanScreen() {
               </Pressable>
             )}
           </>
+        )}
+
+        {aheadItem && (
+          <Pressable
+            onPress={() => open(aheadItem)}
+            style={({ pressed }) => [styles.anywayBtn, pressed && styles.pressed]}
+            accessibilityHint={t('Feel like playing? Next up: {title}', { title: t(aheadItem.title) })}
+          >
+            <Icon name="play" size={12} color={colors.accent} weight={2.2} />
+            <Text style={styles.anywayText}>I’ll practice today</Text>
+          </Pressable>
         )}
       </View>
     </ScrollView>
@@ -443,7 +482,21 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
   },
   restEmoji: { fontSize: 26 },
-  restText: { flex: 1, fontSize: 14, lineHeight: 20, color: colors.textMid },
+  restBody: { flex: 1, gap: space(1) },
+  restTitle: { fontSize: 15, lineHeight: 20, fontWeight: '700', color: colors.textHi },
+  restText: { fontSize: 13, lineHeight: 18, color: colors.textMid },
+  anywayBtn: {
+    marginTop: space(3),
+    height: 48,
+    borderRadius: radius.lg,
+    borderWidth: 1.5,
+    borderColor: colors.accent,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: space(2),
+  },
+  anywayText: { fontSize: 15, fontWeight: '700', color: colors.accent },
 
   cta: {
     marginTop: space(4),

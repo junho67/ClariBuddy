@@ -34,6 +34,35 @@ export interface PlanSpec {
   minutesPerDay: number;
   /** Practice days per week, 3–7. */
   daysPerWeek: number;
+  /**
+   * Which weekdays are practice days, 0 = Sunday. Plans saved before the
+   * learner could pick days have none; they rest on the last days of each
+   * week counted from the start date, as they always did.
+   */
+  practiceDays?: number[];
+}
+
+/** The weekdays a plan starts with for a number of days: weekdays first, spread out. */
+export function defaultPracticeDays(daysPerWeek: number): number[] {
+  const n = Math.max(1, Math.min(7, Math.round(daysPerWeek)));
+  const picks: Record<number, number[]> = {
+    1: [3],
+    2: [2, 4],
+    3: [1, 3, 5],
+    4: [1, 2, 4, 5],
+    5: [1, 2, 3, 4, 5],
+    6: [1, 2, 3, 4, 5, 6],
+    7: [0, 1, 2, 3, 4, 5, 6],
+  };
+  return picks[n];
+}
+
+/** The weekdays a plan practices on, for plans saved with or without a choice. */
+export function practiceDaysOf(spec: PlanSpec): number[] {
+  if (spec.practiceDays?.length) return [...new Set(spec.practiceDays)].sort((a, b) => a - b);
+  const start = new Date(`${spec.startISO}T00:00:00`).getDay();
+  const n = Math.max(1, Math.min(7, spec.daysPerWeek));
+  return Array.from({ length: n }, (_, k) => (start + k) % 7).sort((a, b) => a - b);
 }
 
 export const DEFAULT_SPEC: PlanSpec = {
@@ -60,12 +89,9 @@ export function daysBetween(fromISO: string, toISO: string): number {
   return Math.round((b - a) / 86400000);
 }
 
-/** Which weekdays are practice days, spread rather than clumped. */
-function restDay(dayIndex: number, daysPerWeek: number): boolean {
-  if (daysPerWeek >= 7) return false;
-  const slot = dayIndex % 7;
-  // Take rest days from the end of the week, so weekdays stay intact.
-  return slot >= daysPerWeek;
+/** Whether a date is a rest day under the plan's chosen weekdays. */
+function restDay(dateISO: string, days: Set<number>): boolean {
+  return !days.has(new Date(`${dateISO}T00:00:00`).getDay());
 }
 
 /** Every teachable item, in the order the course introduces it. */
@@ -113,16 +139,18 @@ export function buildPlan(spec: PlanSpec, accuracy: Record<string, number> = {})
   const queue = syllabusQueue();
   const totalDays = spec.weeks * 7;
   const days: PlanDay[] = [];
+  const practice = new Set(practiceDaysOf(spec));
 
   let cursor = 0;
   /** Skills the plan has introduced so far, oldest first. */
   const seen: string[] = [];
 
   for (let i = 0; i < totalDays; i++) {
-    const rest = restDay(i, spec.daysPerWeek);
+    const dateISO = addDaysISO(spec.startISO, i);
+    const rest = restDay(dateISO, practice);
     const day: PlanDay = {
       index: i + 1,
-      dateISO: addDaysISO(spec.startISO, i),
+      dateISO,
       items: [],
       minutes: 0,
       rest,
