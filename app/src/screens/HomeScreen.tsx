@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { Image, ScrollView, StyleSheet, View, Pressable } from 'react-native';
+import { Dimensions, Image, ScrollView, StyleSheet, View, Pressable } from 'react-native';
 import { Text } from '../components/ui/Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
@@ -38,8 +38,10 @@ import { Icon, type IconName } from '../components/ui/Icon';
 import { DOMAIN_ICON, UNIT_COLORS } from '../data/domainStyle';
 import { PathNode, StreakFlame, UnitBanner, XpBadge, type NodeState } from '../components/ui/game';
 import { Meter } from '../components/ui/study';
-import { Mascot, MASCOT_NAME } from '../components/Mascot';
-import { Tour, type TourStep } from '../components/Tour';
+import { Mascot } from '../components/Mascot';
+import { TourAnchor } from '../components/tour/TourAnchor';
+import { dropTour, measureAnchor, startTour } from '../components/tour/tourStore';
+import { HOME_TOUR_KEY, homeTour, wantsTour } from '../components/tour/tours';
 import { ConcertPath } from '../components/ConcertPath';
 import { usePresence } from '../online/presence';
 import { hazelSvg } from '../components/hazel/hazelSvg';
@@ -63,14 +65,7 @@ const TOOLS: { label: string; icon: IconName; go: (nav: Nav) => void }[] = [
   { label: 'Coach', icon: 'spark', go: (n) => n.navigate('Coach') },
 ];
 
-const TOUR: TourStep[] = [
-  { title: `Hi, I'm ${MASCOT_NAME}!`, body: 'Your clarinet buddy 🐿️', mood: 'wave' },
-  { title: 'Tap the glowing button', body: 'One tiny lesson at a time.', mood: 'point' },
-  { title: 'Follow the path', body: 'Each lesson opens the next one.', mood: 'think' },
-  { title: 'Keep your streak 🔥', body: 'A little every day.', mood: 'cheer' },
-];
-
-const TOUR_KEY = 'tour:home';
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const GUIDE_ICON: Record<string, IconName> = {
   embouchure: 'breath',
@@ -117,6 +112,29 @@ export function HomeScreen() {
       void refreshReminders();
       setOpenKey(null);
     }, [reload])
+  );
+
+  // Hazel's tour: once for beginners and new learners, or again when asked for in Settings.
+  const scrollY = useRef(0);
+  const showTour = loaded && wantsTour(state, HOME_TOUR_KEY);
+  useFocusEffect(
+    useCallback(() => {
+      if (!showTour) return;
+      const top = async () => {
+        scroll.current?.scrollTo({ y: 0, animated: true });
+        await wait(300);
+      };
+      // Bring the lesson button into view if it is under the top bar or the dock.
+      const lesson = async () => {
+        const box = await measureAnchor('home.lesson');
+        const { height } = Dimensions.get('window');
+        if (!box || (box.y > 160 && box.y + box.height < height - 240)) return;
+        scroll.current?.scrollTo({ y: Math.max(0, scrollY.current + box.y - height * 0.35), animated: true });
+        await wait(420);
+      };
+      startTour('home', homeTour({ top, lesson }), () => void markSeen(HOME_TOUR_KEY).then(reload));
+      return () => dropTour('home');
+    }, [showTour, reload])
   );
 
   const level: ExperienceLevel = state.level ?? 'beginner';
@@ -199,7 +217,7 @@ export function HomeScreen() {
           </View>
           <Text style={styles.brandText}>ClariBuddy</Text>
         </View>
-        <View style={styles.topStats}>
+        <TourAnchor id="home.stats" style={styles.topStats}>
           {(PLUS_FREE || (PLUS_FOR_SALE && billing.ready && !hasPlus(billing))) && (
             <Pressable
               onPress={() => nav.navigate('Paywall', { from: 'path' })}
@@ -220,10 +238,16 @@ export function HomeScreen() {
           <Pressable onPress={() => nav.navigate('Shop')} hitSlop={8} accessibilityLabel="Open Hazel's closet">
             <XpBadge xp={state.xp} ready={loaded} />
           </Pressable>
-        </View>
+        </TourAnchor>
       </View>
 
-      <ScrollView ref={scroll} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        ref={scroll}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        onScroll={(e) => (scrollY.current = e.nativeEvent.contentOffset.y)}
+        scrollEventThrottle={32}
+      >
         <TabBack />
         {/* The course, or the concert repertoire. */}
         <View style={styles.modes}>
@@ -239,7 +263,7 @@ export function HomeScreen() {
         </View>
 
         {/* Two doors above the path: today's quests, and the practice room. */}
-        <View style={styles.doors}>
+        <TourAnchor id="home.doors" style={styles.doors}>
           <Pressable style={{ flex: 1 }} onPress={() => setQuestsOpen((v) => !v)} accessibilityRole="button">
             {({ pressed }) => (
               <View style={[styles.door, questsReady > 0 && styles.doorReady, pressed && styles.doorPressed]}>
@@ -281,7 +305,7 @@ export function HomeScreen() {
               </View>
             )}
           </Pressable>
-        </View>
+        </TourAnchor>
 
         {questsOpen && (
           <View style={styles.quests}>
@@ -347,15 +371,17 @@ export function HomeScreen() {
                       return (
                         <View key={n.key} style={styles.nodeRow}>
                           <View style={[styles.nodeSlot, { transform: [{ translateX: offset }] }]}>
-                            <PathNode
-                              icon={n.icon}
-                              state={st}
-                              size={n.kind === 'checkpoint' ? 80 : 70}
-                              label={st === 'current' && !open ? t('START') : undefined}
-                              shake={shake.key === n.key ? shake.n : 0}
-                              tint={{ face, edge }}
-                              onPress={() => tapNode(n)}
-                            />
+                            <TourAnchor id={st === 'current' ? 'home.lesson' : `home.node.${n.key}`}>
+                              <PathNode
+                                icon={n.icon}
+                                state={st}
+                                size={n.kind === 'checkpoint' ? 80 : 70}
+                                label={st === 'current' && !open ? t('START') : undefined}
+                                shake={shake.key === n.key ? shake.n : 0}
+                                tint={{ face, edge }}
+                                onPress={() => tapNode(n)}
+                              />
+                            </TourAnchor>
                             {/* Hazel waits beside the lesson you're on, on the roomier side. */}
                             {st === 'current' && (
                               <Mascot
@@ -500,7 +526,6 @@ export function HomeScreen() {
         </View>
       </ScrollView>
 
-      <Tour steps={TOUR} visible={loaded && !state.seen?.[TOUR_KEY]} onDone={() => void markSeen(TOUR_KEY).then(reload)} />
     </View>
   );
 }

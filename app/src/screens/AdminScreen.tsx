@@ -23,6 +23,7 @@ import {
 import { signOut, useAccount } from '../online/account';
 import { colors, space } from '../theme/theme';
 import { Accounts, ActivityLog, Reports, Tickets } from './admin/sections';
+import { Schools } from './admin/schools';
 import { blockLabel, Chip, clock, ConfirmButton, dayStartKST, kstParts, longDate, pad, relative, Row, shortDate, styles, weekday } from './admin/kit';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Admin'>;
@@ -96,7 +97,7 @@ function bucket(b: AdminBooking): Exclude<Tab, 'blocks'> {
   return 'rejected';
 }
 
-type Section = 'lessons' | 'accounts' | 'tickets' | 'reports' | 'log';
+type Section = 'lessons' | 'accounts' | 'schools' | 'tickets' | 'reports' | 'log';
 
 function Dashboard({ onSignedOut, bottom }: { onSignedOut: () => void; bottom: number }) {
   const [section, setSection] = useState<Section>('lessons');
@@ -191,6 +192,7 @@ function Dashboard({ onSignedOut, bottom }: { onSignedOut: () => void; bottom: n
           [
             ['lessons', '레슨'],
             ['accounts', `계정 ${stats?.accounts ?? ''}`],
+            ['schools', '학교'],
             ['tickets', `문의${stats?.openTickets ? ` ${stats.openTickets}` : ''}`],
             ['reports', `신고${stats?.newReports ? ` ${stats.newReports}` : ''}`],
             ['log', '기록'],
@@ -210,6 +212,7 @@ function Dashboard({ onSignedOut, bottom }: { onSignedOut: () => void; bottom: n
       {notice && <Text style={styles.notice}>{notice}</Text>}
 
       {section === 'accounts' && <Accounts onError={fail} />}
+      {section === 'schools' && <Schools onError={fail} say={say} />}
       {section === 'tickets' && <Tickets onError={fail} say={say} onChanged={() => void load()} />}
       {section === 'reports' && <Reports onError={fail} say={say} onChanged={() => void load()} />}
       {section === 'log' && <ActivityLog onError={fail} />}

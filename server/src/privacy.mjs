@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { checkPassword, hashPassword, digest, validPassword, recoveryCode } from './auth.mjs';
 import { POLICY_VERSION } from './legal.mjs';
+import { eraseSchool } from './schools.mjs';
 
 export function eraseIdentity(db,id,account=false){
   db.exec('BEGIN IMMEDIATE');
@@ -10,6 +11,7 @@ export function eraseIdentity(db,id,account=false){
     db.prepare('DELETE FROM support_tickets WHERE owner=?').run(id);
     // Lesson bookings carry a free-text note, so they go with the identity too.
     if(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='lesson_bookings'").get())db.prepare('DELETE FROM lesson_bookings WHERE owner=?').run(id);
+    if(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='school_passes'").get())eraseSchool(db,id);
     db.prepare('DELETE FROM identity_bans WHERE id=?').run(id);
     db.prepare('DELETE FROM sessions WHERE profile_id=?').run(id);
     db.prepare('DELETE FROM limits WHERE key IN (?,?,?)').run(`reader:${id}`,`reports:${id}`,`support:${id}`);
@@ -48,7 +50,8 @@ export async function handlePrivacy({req,res,pathname,session,db,bodyOf,json,fai
       blocks:db.prepare('SELECT target FROM blocks WHERE owner=?').all(userId),
       reports:db.prepare('SELECT id,target,reason,created_at,reviewed FROM reports WHERE owner=?').all(userId),
       support:db.prepare('SELECT id,category,message,response,status,created_at,updated_at FROM support_tickets WHERE owner=?').all(userId),
-      lessons:db.prepare('SELECT id,starts_at,minutes,focus,format,school,note,contact,status,created_at FROM lesson_bookings WHERE owner=?').all(session.profile_id)});
+      lessons:db.prepare('SELECT id,starts_at,minutes,focus,format,school,note,contact,status,created_at FROM lesson_bookings WHERE owner=?').all(session.profile_id),
+      school:db.prepare('SELECT school,domain,verified_at,expires_at FROM school_passes WHERE owner=?').all(session.profile_id)});
   }
   if(req.method==='PUT'&&pathname==='/api/account/backup-consent'){
     const b=await bodyOf(req,8192);

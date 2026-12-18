@@ -19,7 +19,9 @@ import { loadLocalState, markSeen, recordAttempt, recordSongResult, setLevel } f
 import { Mascot, refreshHazelOutfit } from '../components/Mascot';
 import { setPresenceStatus } from '../online/presence';
 import { unitsCompleted } from '../components/hazel/outfit';
-import { Tour, type TourStep } from '../components/Tour';
+import { TourAnchor } from '../components/tour/TourAnchor';
+import { dropTour, startTour } from '../components/tour/tourStore';
+import { PRACTICE_TOUR, PRACTICE_TOUR_KEY, wantsTour } from '../components/tour/tours';
 import { unlockDiff } from '../data/unlocks';
 import { Clarinet3D } from '../components/Clarinet3D';
 import { FingerCam } from '../components/FingerCam';
@@ -73,12 +75,6 @@ const SAVE_EVERY_MS = 5000;
 /** Fingers the camera can grade at best (the thumb, hidden behind the instrument, isn't one). */
 const GRADABLE_FINGERS = FINGERS.length;
 
-const PRACTICE_TOUR: TourStep[] = [
-  { title: 'Read the note 🎵', body: 'Yellow = now.', mood: 'point' },
-  { title: 'Press the glowing keys', body: 'Yellow holes = cover them.', mood: 'think' },
-  { title: 'Blow!', body: 'Right note → next note.', mood: 'play' },
-];
-const PRACTICE_TOUR_KEY = 'tour:practice';
 
 /** Distance from the target pitch, in cents. */
 const centsBetween = (heardHz: number, targetHz: number) =>
@@ -172,6 +168,11 @@ export function PracticeScreen({ route, navigation }: Props) {
   const [deckTop, setDeckTop] = useState(0);
   const [sceneError, setSceneError] = useState<string | null>(null);
   const [showTour, setShowTour] = useState(false);
+  useEffect(() => {
+    if (!showTour) return;
+    startTour('practice', PRACTICE_TOUR, () => void markSeen(PRACTICE_TOUR_KEY));
+    return () => dropTour('practice');
+  }, [showTour]);
 
   // Show up in the practice room as playing this.
   useEffect(() => {
@@ -181,7 +182,7 @@ export function PracticeScreen({ route, navigation }: Props) {
   const [plainScore, setPlainScoreOn] = useState(false);
   useEffect(() => {
     void loadLocalState().then((st) => {
-      setShowTour(!st.seen?.[PRACTICE_TOUR_KEY]);
+      setShowTour(wantsTour(st, PRACTICE_TOUR_KEY));
       setPlainScoreOn(!!st.plainScore);
     });
   }, []);
@@ -558,20 +559,24 @@ export function PracticeScreen({ route, navigation }: Props) {
               {index + 1} / {lesson.notes.length}
             </Text>
           </View>
-          <Pressable
-            onPress={() => setShowHands((v) => !v)}
-            hitSlop={12}
-            style={[styles.topBtn, showHands && styles.topBtnOn]}
-          >
-            <Icon name="hand" size={17} color={showHands ? colors.brass : colors.paperDim} />
-          </Pressable>
-          <Pressable
-            onPress={toggleCam}
-            hitSlop={12}
-            style={[styles.topBtn, styles.topBtnGap, camOn && styles.topBtnOn]}
-          >
-            <Icon name="camera" size={18} color={camOn ? colors.brass : colors.paperDim} />
-          </Pressable>
+          <TourAnchor id="practice.hands">
+            <Pressable
+              onPress={() => setShowHands((v) => !v)}
+              hitSlop={12}
+              style={[styles.topBtn, showHands && styles.topBtnOn]}
+            >
+              <Icon name="hand" size={17} color={showHands ? colors.brass : colors.paperDim} />
+            </Pressable>
+          </TourAnchor>
+          <TourAnchor id="practice.camera">
+            <Pressable
+              onPress={toggleCam}
+              hitSlop={12}
+              style={[styles.topBtn, styles.topBtnGap, camOn && styles.topBtnOn]}
+            >
+              <Icon name="camera" size={18} color={camOn ? colors.brass : colors.paperDim} />
+            </Pressable>
+          </TourAnchor>
           <Pressable
             onPress={() => setScoreOnly(true)}
             hitSlop={12}
@@ -603,6 +608,7 @@ export function PracticeScreen({ route, navigation }: Props) {
         style={[styles.deck, { paddingBottom: insets.bottom + space(3) }]}
         onLayout={(e) => setDeckTop(e.nativeEvent.layout.y)}
       >
+        <TourAnchor id="practice.staff">
         <GlassPanel radius={22} style={styles.staffPanel} contentStyle={styles.staffInner}>
           <View onLayout={onStaffLayout} style={styles.staffFill}>
             {staffWidth > 0 && (
@@ -619,16 +625,17 @@ export function PracticeScreen({ route, navigation }: Props) {
             )}
           </View>
         </GlassPanel>
+        </TourAnchor>
 
         <GlassPanel radius={22} style={winH >= 800 ? styles.playPanelTall : styles.playPanel} contentStyle={styles.playInner}>
-          <View style={styles.playLeft}>
+          <TourAnchor id="practice.tuner" style={styles.playLeft}>
             <Text style={styles.noteName}>{currentFingering.label}</Text>
             <Text style={styles.notation}>{currentFingering.notation}</Text>
             <TunerGauge cents={cents} noteName="" frequencyHz={heardHz} compact />
-          </View>
-          <View style={styles.chartCol}>
+          </TourAnchor>
+          <TourAnchor id="practice.fingers" style={styles.chartCol}>
             <FingeringChart activeKeys={currentFingering.keys} style={styles.chartFit} />
-          </View>
+          </TourAnchor>
         </GlassPanel>
 
         {/* Hazel coaches from the corner. */}
@@ -648,14 +655,6 @@ export function PracticeScreen({ route, navigation }: Props) {
         </View>
       </View>
 
-      <Tour
-        steps={PRACTICE_TOUR}
-        visible={showTour}
-        onDone={() => {
-          setShowTour(false);
-          void markSeen(PRACTICE_TOUR_KEY);
-        }}
-      />
     </View>
   );
 }

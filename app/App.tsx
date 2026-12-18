@@ -24,6 +24,7 @@ import { reportInstall } from './src/online/installs';
 import { CaptureIndicator } from './src/components/CaptureIndicator';
 import { CheerToast } from './src/components/CheerToast';
 import { XpBurstLayer } from './src/components/fx/XpBurstLayer';
+import { TourLayer } from './src/components/tour/TourLayer';
 import { refreshReminders } from './src/notifications/reminders';
 import { loadLocalState } from './src/storage/localStore';
 import { startAccountSync } from './src/online/account';
@@ -31,6 +32,7 @@ import type { ExperienceLevel } from './src/navigation/types';
 import { loadLanguage } from './src/i18n';
 import { loadBilling } from './src/billing/billing';
 import { startTutoringSync } from './src/online/tutoring';
+import { refreshSchoolPass } from './src/online/school';
 
 export default function App() {
   const [ready, setReady] = useState(false);
@@ -73,7 +75,11 @@ export default function App() {
   // state, but a slow network never holds the app on the spinner for long.
   useEffect(() => {
     const sync = startAccountSync();
-    void loadBilling().then(startTutoringSync);
+    void loadBilling().then(() => {
+      startTutoringSync();
+      // A school that left, or a pass that ran out, stops counting.
+      void refreshSchoolPass();
+    });
     void Promise.all([sync.catch(() => {}), loadLanguage()]).then(loadLocalState).then((state) => {
       if (state.onboardingComplete && state.level) {
         setStartRoute('Home');
@@ -101,6 +107,7 @@ export default function App() {
         <CheerToast />
         <CaptureIndicator />
         <XpBurstLayer />
+        <TourLayer />
       </View>
       <StatusBar style="light" />
     </SafeAreaProvider>

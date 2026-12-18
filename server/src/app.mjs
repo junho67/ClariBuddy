@@ -13,6 +13,7 @@ import { deletionPage } from './deletion.mjs';
 import { ensureAdminTables } from './adminUsers.mjs';
 import { ensureTutoringTables, ensureAdminAccount, handleTutoring, handleAdmin } from './tutoring.mjs';
 import { ensureInstallsTable, handleInstalls } from './installs.mjs';
+import { ensureSchoolTables, handleSchool } from './schools.mjs';
 
 class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -40,6 +41,7 @@ async function bodyOf(req, maximum = 1024 * 1024) {
 export async function createApplication(config, overrides = {}) {
   const db = openStore(config.dbPath);
   ensureTutoringTables(db);
+  ensureSchoolTables(db);
   ensureInstallsTable(db);
   ensureAdminTables(db);
   await ensureAdminAccount(db, config);
@@ -121,6 +123,7 @@ export async function createApplication(config, overrides = {}) {
       const raw = req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : '';
       const session = sessionFor(db, raw);
       if (pathname.startsWith('/api/auth/')) return await handleAccountAuth({req,res,pathname,session,db,config,bodyOf,json,fail,rate,ip,dummy,presence});
+      if (await handleSchool({ req, res, pathname, session, db, config, bodyOf, json, fail, rate, ip })) return;
       if (!session) fail(401, 'Please reconnect or log in again.');
       if((session.banned||session.identity_banned)&&!pathname.startsWith('/api/account')&&pathname!=='/api/support'&&!(pathname==='/api/progress'&&['GET','DELETE'].includes(req.method)))fail(403,'This identity is restricted. You can still export data, contact support and delete your account.');
       if(await handlePrivacy({req,res,pathname,session,db,bodyOf,json,fail,rate,ip,presence}))return;

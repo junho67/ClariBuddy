@@ -7,7 +7,7 @@ import { ensureSession, request, serverConfigured } from './client';
  * A booking is made on the device first (billing/billing.ts) and sent here
  * for the teacher to see; the teacher's answer comes back as its status.
  * Nothing about payment is sent: only when, how long, what about, on video
- * or in person, how to reach the learner, and which school code covered it.
+ * or in person, how to reach the learner, and the school pass, if any.
  * The server sends back the price, and the teacher's bank account once a
  * lesson is confirmed.
  */
@@ -21,7 +21,7 @@ async function send(b: Booking): Promise<boolean> {
   await ensureSession();
   await request('/api/tutoring/bookings', {
     method: 'POST',
-    body: { id: b.id, startsAt: b.startsAt, minutes: b.minutes, focus: b.focus, format: b.format ?? 'video', school: b.school ?? null, note: b.note, contact: b.contact, status: b.status },
+    body: { id: b.id, startsAt: b.startsAt, minutes: b.minutes, focus: b.focus, format: b.format ?? 'video', schoolPass: b.schoolPass ?? null, note: b.note, contact: b.contact, status: b.status },
   });
   return true;
 }

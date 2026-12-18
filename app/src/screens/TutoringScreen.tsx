@@ -9,7 +9,7 @@ import { Icon, type IconName } from '../components/ui/Icon';
 import { ScreenHeader } from '../components/ui/ScreenHeader';
 import { Mascot } from '../components/Mascot';
 import { TeacherBio } from '../components/TeacherBio';
-import { SchoolCode } from '../components/SchoolCode';
+import { SchoolVerify } from '../components/SchoolVerify';
 import {
   bookLesson,
   cancelBooking,
@@ -91,7 +91,7 @@ export function TutoringScreen({ navigation }: Props) {
   const day = days[dayIndex];
   const price = prices?.[minutes] ?? 0;
   const upcoming = upcomingBookings(billing);
-  /** A school code covers lessons: free, and no way to pay is needed. */
+  /** A verified school covers lessons: free, and no way to pay is needed. */
   const school = billing.school?.school ?? null;
 
   /** A slot is free when it is over an hour away and no live booking overlaps it. */
@@ -323,7 +323,7 @@ export function TutoringScreen({ navigation }: Props) {
           />
         </View>
 
-        <SchoolCode />
+        <SchoolVerify collapsed />
 
       </ScrollView>
 

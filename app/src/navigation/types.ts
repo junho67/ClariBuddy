@@ -6,8 +6,8 @@ export type ExperienceLevel = 'beginner' | 'intermediate' | 'pro';
 export type RootStackParamList = {
   /** First launch: pick the language. */
   Welcome: undefined;
-  /** First launch: which school, and its code. */
-  School: undefined;
+  /** Which school, and verifying it by school email. First launch, or `from: 'settings'`. */
+  School: { from?: 'settings' } | undefined;
   Onboarding: undefined;
   /** `back`: retaking it from Settings. */
   LevelCheck: { next?: 'back' } | undefined;

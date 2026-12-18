@@ -3,6 +3,7 @@ import { checkPassword, digest, hashPassword, recoveryCode, sessionFor, validPas
 import { POLICY_VERSION } from './legal.mjs';
 import { installStats } from './installs.mjs';
 import { attentionCounts, handleAdminUsers } from './adminUsers.mjs';
+import { handleAdminSchools, readPass } from './schools.mjs';
 
 /**
  * 1:1 lesson bookings.
@@ -19,8 +20,8 @@ import { attentionCounts, handleAdminUsers } from './adminUsers.mjs';
  * Payment is a bank transfer straight to the teacher, outside the app (Apple
  * allows this for live one-to-one services, guideline 3.1.3(d)). The price is
  * fixed when the lesson is requested, and the teacher's account (config
- * lessonPay) is sent only with confirmed lessons that a school code did not
- * cover. Nothing here moves money or knows whether it was paid.
+ * lessonPay) is sent only with confirmed lessons that a verified school (see
+ * schools.mjs) did not cover. Nothing here moves money or knows whether it was paid.
  */
 const FOCUS = new Set(['tone', 'fingers', 'piece', 'start', 'other']);
 /** Lessons start on the hour or half hour, between these local-to-teacher UTC hours. */
@@ -44,7 +45,7 @@ export function ensureTutoringTables(db) {
   // Where the teacher sends the video link. Added after the first version of the table.
   const columns = new Set(db.prepare('PRAGMA table_info(lesson_bookings)').all().map((c) => c.name));
   if (!columns.has('contact')) db.exec("ALTER TABLE lesson_bookings ADD COLUMN contact TEXT NOT NULL DEFAULT ''");
-  // Video call or in person, and the school whose code covered the lesson.
+  // Video call or in person, and the verified school that covered the lesson.
   if (!columns.has('format')) db.exec("ALTER TABLE lesson_bookings ADD COLUMN format TEXT NOT NULL DEFAULT 'video'");
   if (!columns.has('school')) db.exec("ALTER TABLE lesson_bookings ADD COLUMN school TEXT");
   // Times the teacher has blocked off on the dashboard: no lesson can be booked in them.
@@ -116,7 +117,8 @@ export async function handleTutoring({ req, res, pathname, session, db, config, 
     if (!FOCUS.has(b.focus)) fail(400, 'Choose what the lesson is about.');
     const contact = clean(b.contact).slice(0, 120);
     const format = b.format === 'in-person' ? 'in-person' : 'video';
-    const school = typeof b.school === 'string' && b.school.trim() ? clean(b.school).slice(0, 80) : null;
+    // Free only with a school pass the server signed; a school name from the app proves nothing.
+    const school = readPass(db, b.schoolPass)?.school ?? null;
     const cancelling = b.status === 'cancelled';
     const now = Date.now();
     const existing = db.prepare('SELECT owner,status FROM lesson_bookings WHERE id=?').get(b.id);
@@ -251,6 +253,7 @@ export async function handleAdmin({ req, res, pathname, url, db, config, bodyOf,
     json(res, 200, { id: blockId[1], deleted: true });
     return true;
   }
+  if (await handleAdminSchools({ req, res, pathname, db, bodyOf, json, fail })) return true;
   if (await handleAdminUsers({ req, res, pathname, url, db, config, bodyOf, json, fail, presence })) return true;
   const m = /^\/api\/admin\/bookings\/([a-z0-9]{8,40})$/.exec(pathname);
   if (req.method === 'POST' && m) {
@@ -286,7 +289,7 @@ export async function notifyTeacher(config, b) {
     ['내용', FOCUS_KO[b.focus] ?? b.focus],
     ['학생 이메일', b.contact],
     ['계정 ID', b.account ?? '게스트 (계정 없음)'],
-    ...(b.school ? [['학교 코드', b.school]] : []),
+    ...(b.school ? [['학교 인증', `${b.school} (무료)`]] : []),
     ...(b.amount ? [['레슨비', `${b.amount.toLocaleString('ko-KR')}원 (확정 후 계좌이체)`]] : []),
     ...(b.note ? [['메모', b.note]] : []),
   ];

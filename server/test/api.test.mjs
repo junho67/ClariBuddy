@@ -194,7 +194,7 @@ test('lesson bookings: a learner books a slot, a clash is refused, and cancellin
  const taken=await f.call('/api/tutoring/taken',{token:b.token});assert.equal(taken.body.taken.length,1);assert.equal(Object.keys(taken.body.taken[0]).sort().join(),'minutes,startsAt');
  assert.equal((await book(a.token,'bookingaaaa1',{status:'cancelled'})).body.status,'cancelled');
  assert.equal((await book(b.token,'bookingbbbb1',{format:'in-person',school:'Chadwick International'})).status,201);
- const stored=f.db.prepare('SELECT format,school FROM lesson_bookings WHERE id=?').get('bookingbbbb1');assert.equal(stored.format,'in-person');assert.equal(stored.school,'Chadwick International');
+ const stored=f.db.prepare('SELECT format,school FROM lesson_bookings WHERE id=?').get('bookingbbbb1');assert.equal(stored.format,'in-person');assert.equal(stored.school,null,'a school name from the app is not a school pass');
  assert.equal(f.db.prepare('SELECT format FROM lesson_bookings WHERE id=?').get('bookingaaaa1').format,'video');
  assert.equal((await f.call('/api/tutoring/bookings',{})).status,401);
 });
@@ -237,7 +237,8 @@ test('lesson fees: prices are offered, the bank account is shown only on confirm
  const later=new Date(Date.parse(slot)+86400000).toISOString();
  await f.call('/api/tutoring/bookings',{method:'POST',token:a.token,body:{id:'paybooking02',startsAt:later,minutes:30,focus:'tone',note:'',contact:'x@example.org',school:'Chadwick International'}});
  await f.call('/api/admin/bookings/paybooking02',{method:'POST',token,body:{status:'confirmed'}});
- const free=(await f.call('/api/tutoring/bookings',{token:a.token})).body.bookings.find(x=>x.id==='paybooking02');assert.equal(free.pay,null);
+ // A school name alone proves nothing (a free lesson needs a school pass; see the school email test).
+ const named=(await f.call('/api/tutoring/bookings',{token:a.token})).body.bookings.find(x=>x.id==='paybooking02');assert.equal(named.pay.amount,30000);
 });
 test('admin API is off without a long enough token',async t=>{
  const f=await fixture(t,{adminToken:''});
@@ -336,4 +337,60 @@ test('admin account management: list, details, temporary password, sign-out, sus
  assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM users WHERE id=?').get(a.profileId).n,0);
  const actions=(await f.call('/api/admin/log',{token:adm})).body.entries.map(e=>e.action);
  for(const x of ['password','signout','suspend','unsuspend','reply','review','delete'])assert.ok(actions.includes(x),x);
+});
+test('school email check: a code goes to the school address, the right code signs a pass, and only a pass makes lessons free',async t=>{
+ const sent=[];const realFetch=globalThis.fetch;
+ globalThis.fetch=async(url,init)=>{if(String(url).startsWith('https://api.resend.com/')){sent.push(JSON.parse(init.body));return new Response('{}',{status:200});}return realFetch(url,init);};
+ t.after(()=>{globalThis.fetch=realFetch;});
+ const admin='t'.repeat(40);
+ const f=await fixture(t,{adminToken:admin,resendKey:'re_test',mailFrom:'ClariBuddy <school@mail.example.net>',lessonPay:{price30:30000,price60:55000,bank:'B',account:'1',holder:'H'}});
+ const guest=(await f.call('/api/auth/guest',{method:'POST'})).body;const other=(await f.call('/api/auth/guest',{method:'POST'})).body;
+ const partners=await f.call('/api/school/partners');assert.equal(partners.status,200);assert.deepEqual(partners.body.schools,[{school:'Chadwick International',domains:['chadwickinternational.org']}]);
+ assert.equal((await f.call('/api/school/email',{method:'POST',body:{email:'kid@chadwickinternational.org'}})).status,401);
+ assert.equal((await f.call('/api/school/email',{method:'POST',token:guest.token,body:{email:'not an email'}})).status,400);
+ assert.equal((await f.call('/api/school/email',{method:'POST',token:guest.token,body:{email:'kid@gmail.com'}})).status,422);
+ assert.equal((await f.call('/api/school/email',{method:'POST',token:guest.token,body:{email:'kid@notchadwickinternational.org'}})).status,422);
+ const asked=await f.call('/api/school/email',{method:'POST',token:guest.token,body:{email:' Kid@Students.ChadwickInternational.org ',lang:'ko'}});
+ assert.equal(asked.status,200);assert.equal(asked.body.school,'Chadwick International');
+ assert.equal(sent.length,1);assert.deepEqual(sent[0].to,['kid@students.chadwickinternational.org']);assert.ok(sent[0].subject.startsWith('ClariBuddy 학교 인증 코드'));
+ const code=/\d{6}/.exec(sent[0].subject)[0];const wrong=code==='000000'?'111111':'000000';
+ // Nothing on the server holds the address.
+ const tables=()=>JSON.stringify([f.db.prepare('SELECT * FROM school_codes').all(),f.db.prepare('SELECT * FROM school_passes').all(),f.db.prepare('SELECT * FROM limits').all()]);
+ assert.ok(!tables().toLowerCase().includes('kid'));
+ assert.equal((await f.call('/api/school/verify',{method:'POST',token:other.token,body:{code}})).status,410,'a code belongs to the device that asked');
+ assert.equal((await f.call('/api/school/verify',{method:'POST',token:guest.token,body:{code:wrong}})).status,400);
+ const ok=await f.call('/api/school/verify',{method:'POST',token:guest.token,body:{code}});
+ assert.equal(ok.status,200);assert.equal(ok.body.school,'Chadwick International');assert.ok(ok.body.expiresAt>Date.now()+300*86400000);
+ assert.equal((await f.call('/api/school/verify',{method:'POST',token:guest.token,body:{code}})).status,410,'a code works once');
+ assert.ok(!tables().toLowerCase().includes('kid'));
+ assert.equal((await f.call('/api/school/check',{method:'POST',body:{pass:ok.body.pass}})).body.valid,true);
+ assert.equal((await f.call('/api/school/check',{method:'POST',body:{pass:ok.body.pass.slice(0,-3)+'abc'}})).body.valid,false);
+ // Lessons: free with the pass, full price with just a school name.
+ const slot=(d)=>new Date(Math.ceil((Date.now()+d*86400000)/1800000)*1800000).toISOString();
+ const book=(id,d,extra)=>f.call('/api/tutoring/bookings',{method:'POST',token:other.token,body:{id,startsAt:slot(d),minutes:60,focus:'tone',note:'',contact:'learner@example.org',...extra}});
+ const free=await book('schoolfree01',3,{schoolPass:ok.body.pass});assert.equal(free.body.amount,0);
+ assert.equal((await f.call('/api/admin/bookings/schoolfree01',{method:'POST',token:admin,body:{status:'confirmed'}})).status,200);
+ assert.equal((await f.call('/api/tutoring/bookings',{token:other.token})).body.bookings.find(x=>x.id==='schoolfree01').pay,null,'nothing to pay for a school lesson');
+ assert.equal(f.db.prepare('SELECT school FROM lesson_bookings WHERE id=?').get('schoolfree01').school,'Chadwick International');
+ assert.equal((await book('schoolpaid01',4,{school:'Chadwick International'})).body.amount,55000);
+ // The teacher manages partner schools; removing one ends its passes.
+ assert.equal((await f.call('/api/admin/schools',{token:guest.token})).status,401);
+ const listed=await f.call('/api/admin/schools',{token:admin});assert.equal(listed.body.schools[0].verified,1);
+ assert.equal((await f.call('/api/admin/schools',{method:'POST',token:admin,body:{domain:'not a domain',school:'X'}})).status,400);
+ assert.equal((await f.call('/api/admin/schools',{method:'POST',token:admin,body:{domain:'@SFS.or.kr',school:'Seoul Foreign School'}})).status,201);
+ assert.equal((await f.call('/api/school/partners')).body.schools.length,2);
+ assert.equal((await f.call('/api/admin/schools/chadwickinternational.org',{method:'DELETE',token:admin})).status,200);
+ assert.equal((await f.call('/api/school/check',{method:'POST',body:{pass:ok.body.pass}})).body.valid,false);
+ assert.equal((await book('schoolgone01',5,{schoolPass:ok.body.pass})).body.amount,55000);
+ assert.equal(f.db.prepare("SELECT COUNT(*) AS n FROM admin_log WHERE action LIKE 'school-%'").get().n,2);
+});
+test('school email check is refused in production until a real sender is set, and a lost code cannot be guessed',async t=>{
+ const f=await fixture(t,{production:true,resendKey:'re_test',mailFrom:'ClariBuddy <onboarding@resend.dev>'});
+ const guest=(await f.call('/api/auth/guest',{method:'POST'})).body;
+ assert.equal((await f.call('/api/school/partners')).body.emailReady,false);
+ assert.equal((await f.call('/api/school/email',{method:'POST',token:guest.token,body:{email:'kid@chadwickinternational.org'}})).status,503);
+ f.db.prepare("INSERT INTO school_codes(owner,email_hash,domain,code_hash,tries,expires_at) VALUES (?,?,?,?,0,?)").run(guest.profileId,'h','chadwickinternational.org','nope',Date.now()+60000);
+ for(let i=0;i<5;i++)assert.equal((await f.call('/api/school/verify',{method:'POST',token:guest.token,body:{code:'123456'}})).status,400);
+ assert.equal((await f.call('/api/school/verify',{method:'POST',token:guest.token,body:{code:'123456'}})).status,429);
+ assert.equal((await f.call('/api/school/verify',{method:'POST',token:guest.token,body:{code:'123456'}})).status,410);
 });

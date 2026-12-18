@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/types';
@@ -8,8 +8,10 @@ import { Icon } from '../components/ui/Icon';
 import { PrimaryButton } from '../components/ui/PrimaryButton';
 import { Mascot } from '../components/Mascot';
 import { searchSchools, type School } from '../data/schools';
-import { saveMySchool } from '../storage/school';
-import { redeemSchoolCode, useBilling } from '../billing/billing';
+import { loadMySchool, saveMySchool } from '../storage/school';
+import { useBilling } from '../billing/billing';
+import { SchoolVerify } from '../components/SchoolVerify';
+import { loadPartners, partnerNamed, type Partner } from '../online/school';
 import { useT } from '../i18n';
 import { colors, radius, concentric, space, type } from '../theme/theme';
 
@@ -18,30 +20,50 @@ type Props = NativeStackScreenProps<RootStackParamList, 'School'>;
 type Picked = { id?: string; name: string; place?: string };
 
 /**
- * Onboarding: "Where do you go to school?" Search the list by name (English
- * or Korean) or city, or say you practice on your own. Picking a school asks
- * for the code its music teacher or advisor hands out, which makes Plus and
- * 1:1 lessons free; the code can wait until later.
+ * "Where do you go to school?" Search the list by name (English or Korean)
+ * or city, or say you practice on your own. The answer is kept on the device
+ * as a label. A partner school (one whose email domain the server knows)
+ * then offers to verify the learner by school email, which makes Plus and
+ * 1:1 lessons free; that can wait until later, from Settings.
+ *
+ * First launch shows it between the language and the intro; Settings opens
+ * it with `from: 'settings'`, and finishing goes back there.
  */
-export function SchoolScreen({ navigation }: Props) {
+export function SchoolScreen({ navigation, route }: Props) {
   const insets = useSafeAreaInsets();
   const t = useT();
   const billing = useBilling();
+  const fromSettings = route.params?.from === 'settings';
   const [query, setQuery] = useState('');
-  const [picked, setPicked] = useState<Picked | null>(null);
-  const [code, setCode] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [wrong, setWrong] = useState(false);
+  const [picked, setPicked] = useState<(Picked & { partner: Partner }) | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [partners, setPartners] = useState<Partner[] | null>(null);
 
   const results = useMemo(() => searchSchools(query), [query]);
   const typed = query.trim();
 
-  const onward = () => navigation.replace('Onboarding');
+  // Which schools can verify, and, from Settings, straight to the school already picked.
+  useEffect(() => {
+    void loadPartners().then(async (list) => {
+      setPartners(list);
+      if (!fromSettings) return;
+      const mine = await loadMySchool();
+      const partner = mine?.kind === 'school' ? partnerNamed(list, mine.name) : null;
+      if (mine?.kind === 'school' && partner) setPicked({ id: mine.id, name: mine.name, partner });
+    });
+  }, [fromSettings]);
 
-  const choose = (p: Picked) => {
-    setPicked(p);
-    setWrong(false);
+  const onward = () => (fromSettings ? navigation.goBack() : navigation.replace('Onboarding'));
+
+  const choose = async (p: Picked) => {
     void saveMySchool({ kind: 'school', ...(p.id ? { id: p.id } : {}), name: p.name });
+    setChecking(true);
+    const list = partners ?? (await loadPartners());
+    setChecking(false);
+    const partner = partnerNamed(list, p.name);
+    // Only partner schools have anything to verify; the rest is just a label.
+    if (partner) setPicked({ ...p, partner });
+    else onward();
   };
 
   const alone = () => {
@@ -49,17 +71,9 @@ export function SchoolScreen({ navigation }: Props) {
     onward();
   };
 
-  const apply = async () => {
-    if (!code.trim() || busy) return;
-    setBusy(true);
-    const school = await redeemSchoolCode(code);
-    setBusy(false);
-    if (!school) setWrong(true);
-  };
-
-  // ── Step 2: the school code ──────────────────────────────────────────
+  // ── Step 2: verify with the school email ─────────────────────────────
   if (picked) {
-    const redeemed = billing.school?.school;
+    const verified = !!billing.school;
     return (
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -69,7 +83,7 @@ export function SchoolScreen({ navigation }: Props) {
           <Icon name="back" size={22} color={colors.textHi} weight={2.4} />
         </Pressable>
 
-        <View style={styles.codeBody}>
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.codeBody} keyboardShouldPersistTaps="handled">
           <View style={styles.schoolCard}>
             <View style={styles.schoolIcon}>
               <Icon name="people" size={22} color={colors.accent} weight={2.2} />
@@ -90,57 +104,21 @@ export function SchoolScreen({ navigation }: Props) {
           </View>
 
           <View style={styles.hazelRow}>
-            <Mascot size={92} mood={redeemed ? 'cheer' : 'point'} />
+            <Mascot size={92} mood={verified ? 'cheer' : 'point'} />
             <View style={styles.say}>
               <Text style={styles.sayText}>
-                {redeemed ? t('You’re all set! Plus and 1:1 lessons are free through your school.') : t('Get a school code from your school advisor or music teacher.')}
+                {verified
+                  ? t('You’re all set! Plus and 1:1 lessons are free through your school.')
+                  : t('Your school is a partner! Check with your school email and Plus and 1:1 lessons are free.')}
               </Text>
             </View>
           </View>
 
-          {redeemed ? (
-            <View style={styles.pass}>
-              <View style={styles.passIcon}>
-                <Icon name="check" size={16} color={colors.onAccent} weight={3} />
-              </View>
-              <Text style={styles.passText}>{t('School code: {school}', { school: redeemed })}</Text>
-            </View>
-          ) : (
-            <View style={styles.codeBox}>
-              <Text style={styles.label}>{t('School code')}</Text>
-              <View style={styles.codeRow}>
-                <TextInput
-                  value={code}
-                  onChangeText={(v) => {
-                    setCode(v);
-                    setWrong(false);
-                  }}
-                  onSubmitEditing={() => void apply()}
-                  placeholder={t('Enter code')}
-                  placeholderTextColor={colors.textLow}
-                  autoCapitalize="characters"
-                  autoCorrect={false}
-                  maxLength={32}
-                  returnKeyType="done"
-                  style={[styles.codeInput, wrong && { borderColor: colors.danger }]}
-                  accessibilityLabel={t('School code')}
-                />
-                <Pressable onPress={() => void apply()} disabled={busy} style={styles.apply} accessibilityRole="button">
-                  {busy ? <ActivityIndicator color={colors.onAccent} /> : <Text style={styles.applyText}>{t('Apply')}</Text>}
-                </Pressable>
-              </View>
-              {wrong && (
-                <Text style={styles.error} accessibilityLiveRegion="polite">
-                  {t('That code is not valid. Check it with your school.')}
-                </Text>
-              )}
-              <Text style={styles.hint}>{t('With a code, Plus and 1:1 lessons are free.')}</Text>
-            </View>
-          )}
-        </View>
+          <SchoolVerify partner={picked.partner} />
+        </ScrollView>
 
         <View style={[styles.footer, { paddingBottom: insets.bottom + space(4) }]}>
-          <PrimaryButton label={redeemed ? t('Continue') : t('No code yet? Add it later')} variant={redeemed ? 'solid' : 'ghost'} onPress={onward} />
+          <PrimaryButton label={verified ? t('Continue') : t('Skip for now')} variant={verified ? 'solid' : 'ghost'} onPress={onward} />
         </View>
       </KeyboardAvoidingView>
     );
@@ -152,7 +130,13 @@ export function SchoolScreen({ navigation }: Props) {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       style={[styles.screen, { paddingTop: insets.top + space(3) }]}
     >
-      <Pressable onPress={() => navigation.replace('Welcome')} hitSlop={12} style={styles.back} accessibilityRole="button" accessibilityLabel={t('Back')}>
+      <Pressable
+        onPress={() => (fromSettings ? navigation.goBack() : navigation.replace('Welcome'))}
+        hitSlop={12}
+        style={styles.back}
+        accessibilityRole="button"
+        accessibilityLabel={t('Back')}
+      >
         <Icon name="back" size={22} color={colors.textHi} weight={2.4} />
       </Pressable>
 
@@ -191,14 +175,14 @@ export function SchoolScreen({ navigation }: Props) {
         keyboardShouldPersistTaps="handled"
         style={styles.list}
         contentContainerStyle={styles.listIn}
-        renderItem={({ item }) => <Row school={item} onPress={() => choose({ id: item.id, name: item.name, place: placeOf(item) })} />}
+        renderItem={({ item }) => <Row school={item} onPress={() => void choose({ id: item.id, name: item.name, place: placeOf(item) })} />}
         ListEmptyComponent={
           typed ? <Text style={styles.empty}>{t('No school by that name in the list.')}</Text> : null
         }
         ListFooterComponent={
           typed.length >= 2 ? (
             <Pressable
-              onPress={() => choose({ name: typed })}
+              onPress={() => void choose({ name: typed })}
               style={({ pressed }) => [styles.row, styles.custom, pressed && { backgroundColor: colors.cardHi }]}
               accessibilityRole="button"
             >
@@ -215,7 +199,11 @@ export function SchoolScreen({ navigation }: Props) {
       />
 
       <View style={[styles.footer, { paddingBottom: insets.bottom + space(4) }]}>
-        <PrimaryButton label={t('I’m practicing on my own')} variant="ghost" onPress={alone} />
+        {checking ? (
+          <ActivityIndicator color={colors.accent} style={{ height: 52 }} />
+        ) : (
+          <PrimaryButton label={t('I’m practicing on my own')} variant="ghost" onPress={alone} />
+        )}
       </View>
     </KeyboardAvoidingView>
   );
@@ -289,7 +277,7 @@ const styles = StyleSheet.create({
   empty: { fontSize: 14, fontWeight: '600', color: colors.textMid, textAlign: 'center', paddingVertical: space(4) },
   footer: { paddingHorizontal: space(5), paddingTop: space(2), borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
 
-  codeBody: { flex: 1, paddingHorizontal: space(5), gap: space(5), marginTop: space(2) },
+  codeBody: { paddingHorizontal: space(5), gap: space(5), paddingTop: space(2), paddingBottom: space(6) },
   schoolCard: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -303,26 +291,4 @@ const styles = StyleSheet.create({
   schoolPlace: { fontSize: 13, fontWeight: '600', color: colors.textMid, marginTop: 2 },
   change: { fontSize: 14, fontWeight: '800', color: colors.accent },
   hazelRow: { flexDirection: 'row', alignItems: 'center', gap: space(3) },
-  codeBox: { gap: space(2.5), padding: space(4), borderRadius: radius.xl, backgroundColor: colors.card },
-  label: { fontSize: 14, fontWeight: '800', color: colors.textHi },
-  codeRow: { flexDirection: 'row', gap: space(2) },
-  codeInput: {
-    flex: 1,
-    height: 52,
-    paddingHorizontal: space(3.5),
-    borderRadius: concentric(radius.xl, space(4)),
-    borderWidth: 2,
-    borderColor: colors.cardTop,
-    color: colors.textHi,
-    fontSize: 17,
-    fontWeight: '700',
-    letterSpacing: 1.5,
-  },
-  apply: { height: 52, paddingHorizontal: space(5), borderRadius: concentric(radius.xl, space(4)), backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
-  applyText: { fontSize: 15, fontWeight: '800', color: colors.onAccent },
-  error: { fontSize: 13, fontWeight: '700', color: colors.danger },
-  hint: { fontSize: 13, lineHeight: 18, fontWeight: '600', color: colors.textMid },
-  pass: { flexDirection: 'row', alignItems: 'center', gap: space(3), padding: space(4), borderRadius: radius.xl, backgroundColor: colors.successSoft },
-  passIcon: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.success, alignItems: 'center', justifyContent: 'center' },
-  passText: { flex: 1, fontSize: 15, fontWeight: '800', color: colors.textHi },
 });

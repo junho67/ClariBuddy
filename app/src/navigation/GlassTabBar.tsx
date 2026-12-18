@@ -52,6 +52,7 @@ export function GlassTabBar({ state, navigation }: BottomTabBarProps) {
               label: t(TAB_LABEL[route.name] ?? route.name),
               icon: TAB_ICON[route.name] ?? 'note',
               active: focused,
+              anchor: `tab.${route.name}`,
               onPress: () => {
                 const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
                 if (!focused && !event.defaultPrevented) navigation.navigate(route.name);

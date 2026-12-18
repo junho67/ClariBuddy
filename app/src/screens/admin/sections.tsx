@@ -38,6 +38,8 @@ export const ACTION: Record<string, string> = {
   reply: '문의 답장',
   close: '문의 닫기',
   review: '신고 확인',
+  'school-add': '제휴 학교 추가',
+  'school-remove': '제휴 학교 빼기',
 };
 
 // ---------------------------------------------------------------------------

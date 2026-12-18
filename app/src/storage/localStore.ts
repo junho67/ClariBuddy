@@ -339,6 +339,17 @@ export async function markSeen(key: string): Promise<LocalState> {
 }
 
 /**
+ * Asks for Hazel's tours again (Settings). A key set to false means the
+ * learner asked to see it, whatever their level.
+ */
+export async function replayTours(keys: string[]): Promise<LocalState> {
+  const state = await loadLocalState();
+  const updated: LocalState = { ...state, seen: { ...state.seen, ...Object.fromEntries(keys.map((k) => [k, false])) } };
+  await saveLocalState(updated);
+  return updated;
+}
+
+/**
  * The days of the current streak, newest last, as local yyyy-mm-dd strings.
  * Only the run ending at the last active day is known — older history isn't
  * stored — which is exactly what a streak calendar needs.

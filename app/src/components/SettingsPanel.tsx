@@ -8,7 +8,8 @@ import { Text } from './ui/Text';
 import { Icon, type IconName } from './ui/Icon';
 import { findInstrument } from '../data/instruments';
 import { SKIN_BY_FUR } from '../data/skins';
-import { resetLocalState, setDailyGoal, setHomeMode, setPlainScore, type LocalState } from '../storage/localStore';
+import { replayTours, resetLocalState, setDailyGoal, setHomeMode, setPlainScore, type LocalState } from '../storage/localStore';
+import { ALL_TOURS } from './tour/tours';
 import { LEVEL_LABEL } from '../data/curriculum';
 import { hasPlus, PLUS_FOR_SALE, PLUS_FREE, useBilling } from '../billing/billing';
 import { chosenLanguage, currentLanguage, LANGUAGES, useT } from '../i18n';
@@ -91,6 +92,12 @@ export function SettingsPanel({ state, onChanged }: { state: LocalState; onChang
           />
         )}
         <LinkRow icon="video" label={t('1:1 lesson')} onPress={() => nav.navigate('Tutoring')} />
+        <LinkRow
+          icon="people"
+          label={t('School')}
+          value={billing.school?.school}
+          onPress={() => nav.navigate('School', { from: 'settings' })}
+        />
         {PLUS_FOR_SALE && !PLUS_FREE && <LinkRow icon="card" label={t('Payment methods')} onPress={() => nav.navigate('PaymentMethods')} />}
       </Group>
 
@@ -129,6 +136,11 @@ export function SettingsPanel({ state, onChanged }: { state: LocalState; onChang
           label={t('My level')}
           value={t(LEVEL_LABEL[state.level ?? 'beginner'])}
           onPress={() => nav.navigate('LevelCheck', { next: 'back' })}
+        />
+        <LinkRow
+          icon="spark"
+          label={t('Show me around again')}
+          onPress={() => void replayTours(ALL_TOURS).then(() => nav.navigate('HomeTab'))}
         />
         <View style={[styles.row, styles.rowInline]}>
           <View style={[styles.rowHead, { flex: 1 }]}>

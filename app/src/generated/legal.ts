@@ -19,7 +19,7 @@ export const BUNDLED_LEGAL={
         {
           "heading": "Practice on your device",
           "paragraphs": [
-            "You can practice without an account. Microphone audio and finger-camera frames are analyzed on your device and are not uploaded for pitch or hand analysis. No audio or video recording is retained by ClariBuddy. Camera calibration, practice progress, imported notes and reminder preferences are stored locally. Bundled hand-tracking code and model files run on your device. Practice reminders are local notifications."
+            "You can practice without an account. Microphone audio and finger-camera frames are analyzed on your device and are not uploaded for pitch or hand analysis. No audio or video recording is retained by ClariBuddy. Camera calibration, practice progress, imported notes and reminder preferences are stored locally. On first launch the iOS or Android app sends our server one random install number and its platform, only to count installs; it is not linked to an account, session or device identifier. Bundled hand-tracking code and model files run on your device. Practice reminders are local notifications."
           ]
         },
         {
@@ -45,7 +45,13 @@ export const BUNDLED_LEGAL={
         {
           "heading": "1:1 lesson requests",
           "paragraphs": [
-            "When you request a 1:1 lesson, we store the time, length, video or in-person format, topic, your note, the contact you enter (an email address or messenger name), any school code used, the fee and your account or guest identity, and email these details to the teacher so they can confirm and reach you. Payment happens outside the app by bank transfer; we never receive card or bank details from you. Lesson records are kept until you delete your account or ask support to remove them."
+            "When you request a 1:1 lesson, we store the time, length, video or in-person format, topic, your note, the contact you enter (an email address or messenger name), the verified school that covered it, if any, the fee and your account or guest identity, and email these details to the teacher so they can confirm and reach you. Payment happens outside the app by bank transfer; we never receive card or bank details from you. Lesson records are kept until you delete your account or ask support to remove them."
+          ]
+        },
+        {
+          "heading": "Optional school email check",
+          "paragraphs": [
+            "If your school is a ClariBuddy partner, you can confirm you study there to get Plus and 1:1 lessons free. You enter your school email address; we send it a six-digit code through our email provider, Resend, Inc. (USA), and the address passes through our server only to send that email. We do not store the address. We keep the school, its email domain, the dates of the check and a keyed fingerprint of the address (so one address cannot be used on many devices) for up to a year, or until you delete your account or guest identity. Your device keeps a signed school pass for the same year."
           ]
         },
         {
@@ -230,7 +236,7 @@ export const BUNDLED_LEGAL={
         {
           "heading": "기기에서 처리하는 정보",
           "paragraphs": [
-            "회원가입 없이 기본 연습을 사용할 수 있습니다. 마이크 소리와 손가락 카메라 영상은 기기에서 분석하며 음정 및 손 분석을 위해 업로드하지 않습니다. 앱은 소리나 영상 녹화물을 보관하지 않습니다. 카메라 보정값, 연습 기록, 가져온 악보의 음표와 알림 설정은 기기에 저장됩니다. 손 추적 코드와 모델은 앱에 포함되어 기기에서 실행되며 연습 알림은 로컬 알림입니다."
+            "회원가입 없이 기본 연습을 사용할 수 있습니다. 마이크 소리와 손가락 카메라 영상은 기기에서 분석하며 음정 및 손 분석을 위해 업로드하지 않습니다. 앱은 소리나 영상 녹화물을 보관하지 않습니다. 카메라 보정값, 연습 기록, 가져온 악보의 음표와 알림 설정은 기기에 저장됩니다. iOS와 Android 앱은 처음 실행될 때 설치 수를 세기 위해서만 임의의 설치 번호와 플랫폼을 서버에 한 번 보내며, 이 번호는 계정, 세션 또는 기기 식별자와 연결되지 않습니다. 손 추적 코드와 모델은 앱에 포함되어 기기에서 실행되며 연습 알림은 로컬 알림입니다."
           ]
         },
         {
@@ -250,7 +256,13 @@ export const BUNDLED_LEGAL={
         {
           "heading": "1:1 레슨 신청",
           "paragraphs": [
-            "1:1 레슨을 신청하면 시간, 길이, 화상 또는 대면 방식, 배울 내용, 메모, 입력한 연락처(이메일 또는 메신저 아이디), 사용한 학교 코드, 레슨비와 계정 또는 게스트 식별자를 저장하고, 선생님이 확정하고 연락할 수 있도록 이 내용을 선생님에게 이메일로 보냅니다. 결제는 앱 밖에서 계좌이체로 이루어지며 카드나 계좌 정보를 받지 않습니다. 레슨 기록은 계정 삭제 또는 삭제 요청 시까지 보관합니다."
+            "1:1 레슨을 신청하면 시간, 길이, 화상 또는 대면 방식, 배울 내용, 메모, 입력한 연락처(이메일 또는 메신저 아이디), 레슨비를 대신한 인증된 학교, 레슨비와 계정 또는 게스트 식별자를 저장하고, 선생님이 확정하고 연락할 수 있도록 이 내용을 선생님에게 이메일로 보냅니다. 결제는 앱 밖에서 계좌이체로 이루어지며 카드나 계좌 정보를 받지 않습니다. 레슨 기록은 계정 삭제 또는 삭제 요청 시까지 보관합니다."
+          ]
+        },
+        {
+          "heading": "선택 사항: 학교 이메일 인증",
+          "paragraphs": [
+            "다니는 학교가 ClariBuddy 제휴 학교라면 학생임을 인증하고 Plus와 1:1 레슨을 무료로 이용할 수 있습니다. 학교 이메일 주소를 입력하면 이메일 발송 업체 Resend, Inc.(미국)를 통해 6자리 코드를 보내며, 주소는 이 메일을 보내기 위해서만 서버를 거치고 저장하지 않습니다. 학교, 이메일 도메인, 인증 날짜와 주소의 키 지문(한 주소를 여러 기기에서 쓰지 못하게 하기 위함)을 최대 1년 또는 계정이나 게스트 식별자를 삭제할 때까지 보관합니다. 기기에는 같은 기간 동안 서명된 학교 인증 정보가 저장됩니다."
           ]
         },
         {

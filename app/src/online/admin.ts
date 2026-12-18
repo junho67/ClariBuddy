@@ -48,6 +48,12 @@ export const addBlock = (startsAt: number, endsAt: number, note: string) =>
   admin<{ overlapping: number }>('/api/admin/blocks', { method: 'POST', body: { startsAt, endsAt, note } });
 export const removeBlock = (id: string) => admin(`/api/admin/blocks/${id}`, { method: 'DELETE' });
 
+/** A partner school: students with an address at `domain` can verify. `verified` counts addresses verified in the last year. */
+export interface AdminSchool { domain: string; school: string; createdAt: number; verified: number }
+export const getSchools = () => admin<{ schools: AdminSchool[] }>('/api/admin/schools').then((r) => r.schools);
+export const addSchool = (school: string, domain: string) => admin('/api/admin/schools', { method: 'POST', body: { school, domain } });
+export const removeSchool = (domain: string) => admin(`/api/admin/schools/${encodeURIComponent(domain)}`, { method: 'DELETE' });
+
 // ---- Accounts, support, reports, log -------------------------------------------
 
 export interface ProgressSummary { xp: number; streak: number; level: string | null; lastActiveDay: string | null; itemsPlayed: number; scores: number; updatedAt: number }

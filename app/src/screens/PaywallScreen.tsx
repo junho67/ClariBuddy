@@ -8,7 +8,7 @@ import { Icon } from '../components/ui/Icon';
 import { PayLogo } from '../components/ui/PayLogo';
 import { SongCover } from '../components/ui/SongCover';
 import { Mascot } from '../components/Mascot';
-import { SchoolCode } from '../components/SchoolCode';
+import { SchoolVerify } from '../components/SchoolVerify';
 import { ClaimCelebration, type ClaimCelebrationHandle } from '../components/ClaimCelebration';
 import { PREMIUM_TUNES, TIERS, TIER_LABEL, TOTAL_TUNES, TUNES, TUNE_BY_ID } from '../data/catalog';
 import {
@@ -99,7 +99,7 @@ export function PaywallScreen({ route, navigation }: Props) {
         <Text style={styles.doneBody}>{t('All {n} scores are open, in every level.', { n: TOTAL_TUNES })}</Text>
         {billing.school && (
           <Text style={styles.doneMeta}>
-            {viaSchool || !sub ? t('Free with your {school} school code.', { school: billing.school.school }) : t('School code: {school}', { school: billing.school.school })}
+            {viaSchool || !sub ? t('Free through {school}.', { school: billing.school.school }) : t('School verified: {school}', { school: billing.school.school })}
           </Text>
         )}
         {sub && !billing.school && (
@@ -232,8 +232,9 @@ export function PaywallScreen({ route, navigation }: Props) {
         )}
 
         {!PLUS_FREE && (
-          <SchoolCode
-            onRedeemed={() => {
+          <SchoolVerify
+            collapsed
+            onVerified={() => {
               setViaSchool(true);
               setDone(true);
             }}

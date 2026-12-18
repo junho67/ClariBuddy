@@ -3,6 +3,7 @@ import { Animated, PanResponder, StyleSheet, View } from 'react-native';
 import { Text } from './Text';
 import { Icon, type IconName } from './Icon';
 import { BODY, colors, radius } from '../../theme/theme';
+import { TourAnchor } from '../tour/TourAnchor';
 
 /**
  * A macOS-style dock, for touch.
@@ -20,6 +21,8 @@ export interface DockItem {
   icon: IconName;
   active?: boolean;
   badge?: number;
+  /** Lets Hazel's tour point at this tile (see TourAnchor). */
+  anchor?: string;
   onPress: () => void;
 }
 
@@ -130,12 +133,14 @@ export function MagneticDock({
                 <View style={styles.tipArrow} />
               </View>
             )}
-            <Animated.View style={{ width: size, height: size, transform: [{ translateY: lift }] }}>
-              <DockTile icon={item.icon} active={!!item.active} badge={item.badge} />
-            </Animated.View>
-            <Text style={[styles.label, item.active && styles.labelOn]} numberOfLines={1}>
-              {item.label}
-            </Text>
+            <Anchored id={item.anchor}>
+              <Animated.View style={{ width: size, height: size, transform: [{ translateY: lift }] }}>
+                <DockTile icon={item.icon} active={!!item.active} badge={item.badge} />
+              </Animated.View>
+              <Text style={[styles.label, item.active && styles.labelOn]} numberOfLines={1}>
+                {item.label}
+              </Text>
+            </Anchored>
           </View>
         );
       })}
@@ -144,6 +149,15 @@ export function MagneticDock({
 }
 
 const PAD = 10;
+
+function Anchored({ id, children }: { id?: string; children: React.ReactNode }) {
+  if (!id) return <>{children}</>;
+  return (
+    <TourAnchor id={id} style={styles.anchor}>
+      {children}
+    </TourAnchor>
+  );
+}
 
 /**
  * One tile, flat like the rest of the app: resting tiles are just the icon,
@@ -166,6 +180,7 @@ export function DockTile({ icon, active, badge }: { icon: IconName; active: bool
 }
 
 const styles = StyleSheet.create({
+  anchor: { alignItems: 'center', justifyContent: 'flex-end' },
   dock: {
     flexDirection: 'row',
     alignItems: 'flex-end',

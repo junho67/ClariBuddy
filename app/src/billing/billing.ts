@@ -112,21 +112,26 @@ export type LessonFocus = 'tone' | 'fingers' | 'piece' | 'start' | 'other';
 export type LessonFormat = 'video' | 'in-person';
 
 /**
- * School codes: a school's students get Plus and 1:1 lessons free.
- *
- * Checked on the phone, so anyone who digs the code out of the app can use
- * it. That is fine while codes are handed out by hand; once codes matter,
- * check them on the server instead.
+ * A verified school: the learner proved with a code sent to their school
+ * email that they study at a partner school (online/school.ts), so Plus and
+ * 1:1 lessons are free. `pass` is the server's signed proof; lessons are only
+ * free when the server accepts it, whatever the phone thinks.
  */
-const SCHOOL_CODES: Record<string, string> = {
-  CHADWICKINT01: 'Chadwick International',
-};
-
 export interface SchoolPass {
-  code: string;
+  pass: string;
   school: string;
+  domain: string;
+  /** When the school email was confirmed. */
   since: string;
+  /** Epoch ms; the learner confirms again after this (a year). */
+  expiresAt: number;
 }
+
+/** A pass that is still good. Older app versions saved a typed school code here instead; that no longer counts. */
+const livePass = (p: unknown): SchoolPass | null => {
+  const x = p as Partial<SchoolPass> | null | undefined;
+  return x && typeof x.pass === 'string' && typeof x.school === 'string' && typeof x.expiresAt === 'number' && x.expiresAt > Date.now() ? (x as SchoolPass) : null;
+};
 
 export interface Booking {
   id: string;
@@ -145,10 +150,12 @@ export interface Booking {
   /** The teacher's bank account and the fee, once the lesson is confirmed. */
   pay?: LessonPayment | null;
   createdAt: string;
-  /** Null when a school code paid for it. */
+  /** Null when nothing was charged on the device (all lessons now). */
   methodId: string | null;
-  /** The school whose code covered it, if one did. */
+  /** The verified school that covered it, if one did. */
   school?: string;
+  /** The school pass sent with the request, which is what makes it free on the server. */
+  schoolPass?: string;
   /** Whether the server has the request (it is retried until it does). */
   sent: boolean;
 }
@@ -167,7 +174,7 @@ export interface BillingState {
   defaultMethodId: string | null;
   plus: Subscription | null;
   bookings: Booking[];
-  /** A redeemed school code: Plus and lessons are free while it is here. */
+  /** A verified school: Plus and lessons are free while it is here. */
   school: SchoolPass | null;
   /**
    * When the learner tapped "Claim Plus" while Plus is free. Until then the
@@ -191,7 +198,8 @@ export function loadBilling(): Promise<BillingState> {
     loading = (async () => {
       try {
         const raw = await AsyncStorage.getItem(KEY);
-        current = raw ? { ...EMPTY, ...JSON.parse(raw) } : EMPTY;
+        const saved = raw ? { ...EMPTY, ...JSON.parse(raw) } : EMPTY;
+        current = { ...saved, school: livePass(saved.school) };
       } catch {
         current = EMPTY;
       }
@@ -222,9 +230,9 @@ export function useBilling(): BillingState & { ready: boolean } {
   return { ...current, ready: loaded };
 }
 
-/** Whether Plus is active right now: claimed while free, paid for, or through a school code. */
+/** Whether Plus is active right now: claimed while free, paid for, or through a verified school. */
 export function hasPlus(state: Pick<BillingState, 'plus' | 'school' | 'plusClaimedAt'>): boolean {
-  if (state.school) return true;
+  if (livePass(state.school)) return true;
   if (PLUS_FREE) return !!state.plusClaimedAt;
   return !!state.plus && new Date(state.plus.renewsAt).getTime() > Date.now();
 }
@@ -243,17 +251,13 @@ export async function claimPlus() {
   if (!current.plusClaimedAt) await save({ ...current, plusClaimedAt: new Date().toISOString() });
 }
 
-/** Redeems a school code. Returns the school's name, or null if the code is not one. */
-export async function redeemSchoolCode(input: string): Promise<string | null> {
-  const code = input.trim().toUpperCase().replace(/\s+/g, '');
-  const school = SCHOOL_CODES[code];
-  if (!school) return null;
+/** Keeps a school pass the server signed (see online/school.ts). */
+export async function setSchoolPass(pass: SchoolPass) {
   await loadBilling();
-  await save({ ...current, school: { code, school, since: new Date().toISOString() } });
-  return school;
+  await save({ ...current, school: pass });
 }
 
-export async function removeSchoolCode() {
+export async function clearSchoolPass() {
   await loadBilling();
   await save({ ...current, school: null });
 }
@@ -416,8 +420,9 @@ export async function bookLesson(input: {
 }): Promise<{ ok: true; booking: Booking }> {
   await loadBilling();
   // Nothing is charged: the learner pays by bank transfer once the teacher
-  // confirms. A school code covers the lesson entirely.
-  const school = current.school?.school;
+  // confirms. A verified school covers the lesson entirely.
+  const pass = livePass(current.school);
+  const school = pass?.school;
   const booking: Booking = {
     id: newId(),
     startsAt: input.startsAt.toISOString(),
@@ -430,7 +435,7 @@ export async function bookLesson(input: {
     status: 'requested',
     createdAt: new Date().toISOString(),
     methodId: null,
-    ...(school ? { school } : {}),
+    ...(pass ? { school: pass.school, schoolPass: pass.pass } : {}),
     sent: false,
   };
   await save({ ...current, bookings: [booking, ...current.bookings] });
